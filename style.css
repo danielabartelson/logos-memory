@@ -1,0 +1,16 @@
+@font-face{font-family:"DM Mono";src:url(fonts/DMMono-Regular.woff2) format("woff2");font-weight:400}
+:root{--bg:#A9AE9B;--sc:#C1C5AF;--ol:#505A4B;--mo:#667360;--ink:#1F2A1F;--ye:#DEC854;--or:#DF704E;--mu:#3E4839;--pl:#A3A98F}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 14px "DM Mono",ui-monospace,monospace}
+#app{max-width:430px;min-height:100vh;margin:0 auto;background:var(--sc);position:relative;padding:calc(20px + env(safe-area-inset-top)) 24px 110px}
+h1,h2,.h{font:700 28px "Helvetica Neue",Helvetica,Arial,sans-serif;margin:0}.l{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.row{display:flex;justify-content:space-between;align-items:center}.o{color:var(--or)}.m{color:var(--mo)}
+.cnt{font-size:22px;margin:14px 0 4px;white-space:nowrap}.card{background:var(--ol);color:#EEF0E2;padding:18px;margin-top:14px}
+.line{border:1px solid var(--mu);padding:14px;margin-top:10px}
+button,select{font:500 13px "DM Mono",monospace;min-height:48px;border:0;padding:0 14px;color:var(--ink)}
+.btn{width:100%;background:var(--ye);margin-top:12px}.btn[disabled]{background:var(--pl);color:var(--mu)}.ghost{background:none;border:1px solid var(--ol);width:100%;margin-top:8px}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;height:calc(76px + env(safe-area-inset-bottom));background:var(--ol);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:#D5D9C4;height:76px}nav .on{color:#E8D56A}
+.menu{position:absolute;top:calc(8px + env(safe-area-inset-top));right:12px;width:44px;background:none}
+.v{font:700 20px/1.35 "Helvetica Neue",Helvetica,Arial,sans-serif;margin-top:10px}.txt{line-height:1.8;font-size:15px;margin:16px -8px 0}.txt sup{font-size:10px;color:var(--mo);margin-right:2px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:14px;text-align:center}.cal div{min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--pl)}.cal .hit{background:var(--or);border-color:var(--or)}.cal .td{background:var(--ye);border-color:var(--ye)}
+select{width:100%;background:#D5D9C4;border:1px solid var(--ol);margin-top:6px}.sw{display:flex;gap:6px;margin-top:6px}.sw button{flex:1;border:1px solid var(--ol);background:none}.sw .on{background:var(--ol);color:#EEF0E2}

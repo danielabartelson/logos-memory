@@ -1,0 +1,151 @@
+{
+ "note": "Entries read from the user screenshots of the old app and checked against its verse counts.",
+ "lists": [
+  {
+   "id": "attributes-of-god",
+   "name": "Attributes of God",
+   "items": [
+    "Exodus 34:6",
+    "Numbers 23:19",
+    "Psalms 103:8",
+    "Psalms 139:1-4",
+    "Isaiah 6:3",
+    "Malachi 3:6",
+    "1 John 4:8",
+    "Revelation 4:8"
+   ]
+  },
+  {
+   "id": "christian-identity",
+   "name": "Christian Identity",
+   "items": [
+    "John 15:15",
+    "Romans 8:1",
+    "2 Corinthians 5:17",
+    "Galatians 2:20",
+    "Ephesians 1:4",
+    "Ephesians 2:10",
+    "Colossians 3:3",
+    "1 Peter 2:9"
+   ]
+  },
+  {
+   "id": "fighting-sin",
+   "name": "Fighting Sin",
+   "items": [
+    "Psalms 119:9",
+    "Matthew 26:41",
+    "Romans 6:12-14",
+    "Romans 12:1-2",
+    "1 Corinthians 10:13",
+    "Galatians 5:16",
+    "Colossians 3:5",
+    "James 4:7",
+    "1 John 1:9"
+   ]
+  },
+  {
+   "id": "love",
+   "name": "Love",
+   "items": [
+    "Matthew 22:37-39",
+    "John 13:34-35",
+    "John 15:13",
+    "Romans 5:5",
+    "1 Corinthians 13:4-7",
+    "Ephesians 4:32",
+    "1 John 3:18",
+    "1 John 4:7-8"
+   ]
+  },
+  {
+   "id": "peace-and-anxiety",
+   "name": "Peace & Anxiety",
+   "items": [
+    "Joshua 1:9",
+    "Psalms 23:1-4",
+    "Psalms 46:1",
+    "Psalms 56:3",
+    "Isaiah 26:3",
+    "Matthew 11:28-30",
+    "John 14:27",
+    "Philippians 4:6-7",
+    "1 Peter 5:7"
+   ]
+  },
+  {
+   "id": "salvation",
+   "name": "Salvation",
+   "items": [
+    "John 1:12",
+    "John 3:16",
+    "John 5:24",
+    "Romans 3:23",
+    "Romans 5:8",
+    "Romans 6:23",
+    "Romans 10:9",
+    "Romans 10:13",
+    "Ephesians 2:8-9",
+    "Titus 3:5"
+   ]
+  },
+  {
+   "id": "scripture",
+   "name": "Scripture",
+   "items": [
+    "Joshua 1:8",
+    "Psalms 19:7-8",
+    "Psalms 119:11",
+    "Psalms 119:105",
+    "Isaiah 40:8",
+    "Matthew 4:4",
+    "2 Timothy 3:16-17",
+    "Hebrews 4:12",
+    "James 1:22"
+   ]
+  },
+  {
+   "id": "the-gospel",
+   "name": "The Gospel",
+   "items": [
+    "Isaiah 53:5",
+    "Mark 1:15",
+    "John 14:6",
+    "Acts 4:12",
+    "Romans 1:16",
+    "Romans 5:1",
+    "1 Corinthians 15:3-4",
+    "2 Corinthians 5:21"
+   ]
+  },
+  {
+   "id": "the-great-commission",
+   "name": "The Great Commission",
+   "items": [
+    "Psalms 96:3",
+    "Isaiah 6:8",
+    "Matthew 9:37-38",
+    "Matthew 28:18-20",
+    "Acts 1:8",
+    "Romans 10:14-15",
+    "2 Corinthians 5:20",
+    "Ephesians 6:19",
+    "Colossians 4:4"
+   ]
+  },
+  {
+   "id": "trusting-god",
+   "name": "Trusting God",
+   "items": [
+    "Psalms 37:4-5",
+    "Psalms 62:8",
+    "Proverbs 3:5-6",
+    "Isaiah 41:10",
+    "Romans 8:28",
+    "Hebrews 11:1",
+    "Hebrews 11:6",
+    "Hebrews 13:5-6"
+   ]
+  }
+ ]
+}
