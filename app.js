@@ -2,7 +2,7 @@
 // Logos Memory v0.3. All progress is stored on this device only.
 // Safety: no user text is ever rendered as HTML (no innerHTML anywhere); everything is built with DOM nodes.
 
-const VERSION = '0.3.1';
+const VERSION = '0.4';
 const KEY = 'logos-memory-v1';          // same storage key as v0.1, so existing progress carries over
 const GOAL = 300;                        // 5 minutes, in seconds
 const TOTAL = 31102;                     // verse counter total (open decision: fixed vs. computed from the text)
@@ -67,8 +67,8 @@ const fmt = p => p.b + ' ' + p.c + ':' + p.v1 + (p.v2 > p.v1 ? '-' + p.v2 : '');
 const def = () => ({
   v: 3, tr: 'web', list: 'christian-identity', cur: null,
   done: {}, rv: {}, rvc: { k: 0, h: 0 }, secs: {}, rd: {}, chRead: {}, fav: {}, mine: [], picks: {},
-  books: [], pray: { log: {}, req: [] }, quiz: { a: 0, r: 0, w: 0 }, qmode: 'easy', qlog: {},
-  ui: { lib: 'owned', sort: 'az', view: 'detail', f: 'all', cov: 'dark' }
+  books: [], pray: { log: {}, req: [] }, quiz: { a: 0, r: 0, w: 0 }, qmode: 'easy', qlog: {}, pop: 0,
+  ui: { lib: 'owned', sort: 'az', view: 'detail', f: 'all', cov: 'dark', snd: true, pass: 75, popf: 'some' }
 });
 const ent = (x, max = 40000) => x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(x).filter(([k]) => k !== '__proto__').slice(0, max) : [];
 const pick = (x, opts, d) => opts.includes(x) ? x : d;
@@ -81,7 +81,7 @@ function cleanBook(b) {
     own: pick(b.own, ['owned', 'wish'], 'owned'), st: pick(b.st, ['not', 'reading', 'read'], 'not'),
     start: isD(b.start) ? b.start : '', end: isD(b.end) ? b.end : '', rating: int(b.rating, 0, 10),
     cat: pick(b.cat, ['christian', 'other'], 'other'), pages: int(b.pages, 0, 50000), chapters: int(b.chapters, 0, 2000),
-    subject: str(b.subject, 60).trim(), notes: str(b.notes, 2000), added: isD(b.added) ? b.added : today(), pg: int(b.pg, 0, 50000)
+    subject: str(b.subject, 60).trim(), notes: str(b.notes, 2000), added: isD(b.added) ? b.added : today(), pg: int(b.pg, 0, 50000), cover: int(b.cover, 0, 1e11)
   };
 }
 function clean(r) {
@@ -105,10 +105,10 @@ function clean(r) {
       o.pray.req.push({ id: /^[0-9a-f]{12}$/.test(q.id) ? q.id : uid(), text, who: str(q.who, 120), start: isD(q.start) ? q.start : today(), ans: isD(q.ans) ? q.ans : '', notes: str(q.notes, 3000) });
     }
   }
-  o.qmode = pick(r.qmode, ['easy', 'hard'], 'easy');
+  o.qmode = pick(r.qmode, ['easy', 'hard'], 'easy'); o.pop = int(r.pop, 0, 1e14) ?? 0;
   for (const [k, v] of ent(r.qlog, 2000)) { const m = /^(.+) (\d+)$/.exec(k); if (m && BOOK[m[1]] && v && isD(v.d)) o.qlog[k] = { d: v.d, r: int(v.r, 0, 10) ?? 0, n: int(v.n, 1, 10) ?? 10 }; }
   if (r.quiz) o.quiz = { a: int(r.quiz.a, 0, 1e7) ?? 0, r: int(r.quiz.r, 0, 1e7) ?? 0, w: int(r.quiz.w, 0, 1e7) ?? 0 };
-  if (r.ui) o.ui = { lib: pick(r.ui.lib, ['owned', 'wish'], 'owned'), sort: pick(r.ui.sort, ['az', 'author', 'subject', 'date'], 'az'), view: pick(r.ui.view, ['covers', 'titles', 'detail'], 'detail'), f: pick(r.ui.f, ['all', 'reading', 'read'], 'all'), cov: pick(r.ui.cov, ['light', 'dark'], 'dark') };
+  if (r.ui) o.ui = { lib: pick(r.ui.lib, ['owned', 'wish'], 'owned'), sort: pick(r.ui.sort, ['az', 'author', 'subject', 'date'], 'az'), view: pick(r.ui.view, ['covers', 'titles', 'detail'], 'detail'), f: pick(r.ui.f, ['all', 'reading', 'read'], 'all'), cov: pick(r.ui.cov, ['light', 'dark'], 'dark'), snd: r.ui.snd !== false, pass: pick(r.ui.pass, [60, 75, 90], 75), popf: pick(r.ui.popf, ['off', 'some', 'daily'], 'some') };
   const c = r.cur, p = c && parse(c.ref);
   if (p && isD(c.start)) o.cur = { ref: fmt(p), start: c.start, len: Math.min(9, Math.max(3, +c.len || 3)), rev: isD(c.rev) ? c.rev : '', list: str(c.list, 60) };
   return o;
@@ -191,7 +191,7 @@ function icon(name, size = 22) {
     cal: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
     stats: ['M6 20v-8', 'M12 20V5', 'M18 20v-5'],
     heart: ['M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'],
-    back: ['M15 5l-7 7 7 7'], plus: ['M12 5v14', 'M5 12h14']
+    back: ['M15 5l-7 7 7 7'], up: ['M12 19V5', 'M6 11l6-6 6 6'], plus: ['M12 5v14', 'M5 12h14']
   }[name] || [];
   for (const d of P) s.append(sv('path', { d, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
   if (name === 'dots') for (const x of [6, 12, 18]) for (const y of [6, 12, 18]) s.append(sv('circle', { cx: x, cy: y, r: 1.4, fill: 'currentColor', stroke: 'none' }));
@@ -209,45 +209,171 @@ function heartBtn(ref) {
 }
 
 // ---------- charts ----------
-function bookCircle(m) {
-  // 66 equal wedges in Bible order, clockwise from the top. Each wedge is split outward into its chapters.
-  const s = sv('svg', { viewBox: '0 0 340 340', class: 'chart', role: 'img', 'aria-label': 'Progress circle: 66 books clockwise from Genesis. Tap to open books.' });
-  const R1 = 50, R2 = 166, span = 2 * Math.PI / 66, gapA = span * 0.14;
-  const pt = (a, r) => (170 + r * Math.cos(a - Math.PI / 2)).toFixed(2) + ' ' + (170 + r * Math.sin(a - Math.PI / 2)).toFixed(2);
-  const wedge = (a0, a1, r1, r2, col) => s.append(sv('path', { d: 'M' + pt(a0, r1) + 'L' + pt(a0, r2) + 'A' + r2 + ' ' + r2 + ' 0 0 1 ' + pt(a1, r2) + 'L' + pt(a1, r1) + 'A' + r1 + ' ' + r1 + ' 0 0 0 ' + pt(a0, r1) + 'Z', fill: col }));
-  BOOKS.forEach(b => {
-    const a0 = b.i * span + gapA / 2, a1 = (b.i + 1) * span - gapA / 2, seg = (R2 - R1) / b.c, gap = seg >= 3 ? 1 : 0;
-    if (gap) for (let c = 1; c <= b.c; c++) wedge(a0, a1, R1 + (c - 1) * seg, R1 + c * seg - gap, stateCol(chState(m, b.n, c)));
-    else { let st = chState(m, b.n, 1), from = 1; for (let c = 2; c <= b.c + 1; c++) { const k = c <= b.c ? chState(m, b.n, c) : -1; if (k !== st) { wedge(a0, a1, R1 + (from - 1) * seg, R1 + (c - 1) * seg, stateCol(st)); st = k; from = c; } } }
-  });
-  s.append(sv('circle', { cx: 170, cy: 170, r: R2 + 3, fill: 'none', stroke: COL.pl, 'stroke-dasharray': '1 3' }));
-  return el('button', { class: 'chartbtn', 'aria-label': 'Open the 66 books', onclick: () => go('books') }, s);
+const DIAL = { R1: 16, len: c => 22 + 10.3 * Math.sqrt(c), step: Math.PI * 2 / 66 };
+function armSeg(i, c, col, G = DIAL) { // one chapter of one book's arm, in a 340 x 340 box; Genesis points right (3 o'clock), books run clockwise
+  const b = BOOKS[i], a = i * DIAL.step, L = G.len(b.c), seg = L / b.c, gap = seg >= 2.5 ? (G.gap || 0.7) : 0;
+  const r0 = G.R1 + (c - 1) * seg, r1 = G.R1 + c * seg - gap, f = v => Math.round(v * 100) / 100;
+  return sv('line', { x1: f(170 + r0 * Math.cos(a)), y1: f(170 + r0 * Math.sin(a)), x2: f(170 + r1 * Math.cos(a)), y2: f(170 + r1 * Math.sin(a)), stroke: col });
 }
+function dialArms(m, g, cols = [COL.pl, COL.ol, COL.or], G = DIAL) { BOOKS.forEach(b => { for (let c = 1; c <= b.c; c++) g.append(armSeg(b.i, c, cols[chState(m, b.n, c)], G)); }); return g; }
+// the zoomed wheel: every chapter the same length; books of 10 chapters or fewer get double-length chapters; books over 30 are capped at 30 lengths;
+const ZDIAL = { R1: 16, U: 5, gap: 1.2, len: c => (c === 1 ? 6 : c <= 10 ? 2 * c : Math.min(c, 30)) * 5 }; // a 1-chapter book is as long as 3 of Ruth's chapters
+let homeRot = 0; // the home dial's spin, kept while the app is open
+function zoomTo(svg, book, a) { // the dial flies left, grows and turns the chosen book to 3 o'clock, then the big wheel takes over
+  const rr = svg.getBoundingClientRect(), W = Math.min(window.innerWidth, 430);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !rr.width) return go('wheel', a);
+  const fly = svg.cloneNode(true); fly.classList.add('zfly');
+  Object.assign(fly.style, { left: rr.left + 'px', top: rr.top + 'px', width: rr.width + 'px', height: rr.height + 'px' });
+  document.body.append(fly); document.documentElement.classList.add('zooming'); tick();
+  const sc = ((W - 28) / (ZDIAL.R1 + ZDIAL.len(50))) / (rr.width / 226.6), cy = window.innerHeight * 0.45;
+  let turn = -book * DIAL.step - homeRot; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); // shortest way round
+  const dx = (window.innerWidth - W) / 2 - (rr.left + rr.width / 2), dy = cy - (rr.top + rr.height / 2);
+  requestAnimationFrame(() => requestAnimationFrame(() => { fly.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sc + ') rotate(' + turn + 'rad)'; fly.style.opacity = '.35'; }));
+  setTimeout(() => { document.documentElement.classList.remove('zooming'); go('wheel', a); fly.style.transition = 'opacity .2s'; fly.style.opacity = '0'; setTimeout(() => fly.remove(), 220); }, 480);
+}
+function bookCircle(m) {
+  const s = sv('svg', { viewBox: '56.7 56.7 226.6 226.6', class: 'chart dial', 'aria-hidden': 'true' }); // cropped: the dial shows 50% larger
+  const g = dialArms(m, sv('g', {}));
+  const p = S.cur && parse(S.cur.ref);
+  if (p) { const cs = armSeg(BOOK[p.b].i, p.c, '#DEC854'); cs.setAttribute('class', 'curch'); g.append(cs); } // the chapter being memorized now
+  s.append(g);
+  const turn = () => g.setAttribute('transform', 'rotate(' + (homeRot * 180 / Math.PI) + ' 170 170)'); turn();
+  const box = el('div', { class: 'chartbtn', role: 'button', tabindex: '0', 'aria-label': 'Book dial. Drag to spin; tap a book to open the big wheel.' }, s);
+  let start = null, lastA = 0, spun = false, lastBook = null;
+  const ang = e => { const r = s.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
+  const bookAt = e => { let a = ang(e) - homeRot; a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2); return Math.round(a / DIAL.step) % 66; };
+  box.addEventListener('pointerdown', e => { start = [e.clientX, e.clientY]; lastA = ang(e); spun = false; lastBook = Math.round(homeRot / DIAL.step); try { box.setPointerCapture(e.pointerId); } catch { } });
+  box.addEventListener('pointermove', e => {
+    if (!start) return;
+    if (!spun && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8) return;
+    spun = true; const a = ang(e); let d = a - lastA; if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; lastA = a;
+    homeRot += d; turn(); const nb = Math.round(homeRot / DIAL.step); if (nb !== lastBook) { lastBook = nb; tick(); }
+  });
+  box.addEventListener('pointerup', e => { if (start && !spun) zoomTo(s, bookAt(e), { book: bookAt(e), ch: 1, from: view }); start = null; });
+  box.addEventListener('pointercancel', () => { start = null; });
+  box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoomTo(s, p ? BOOK[p.b].i : 0, { book: p ? BOOK[p.b].i : 0, ch: p ? p.c : 1, from: view }); } });
+  return box;
+}
+// Haptic tick: Android vibrates; on newer iPhones toggling a hidden switch control gives a light tap (untested, may change); plus an optional soft click sound.
+let hapticLabel = null, audioCtx = null, lastTick = 0;
+function tick() {
+  const now = Date.now(); if (now - lastTick < 22) return; lastTick = now;
+  try { if (navigator.vibrate) navigator.vibrate(4); } catch { }
+  try {
+    if (!hapticLabel) { hapticLabel = el('label', { class: 'hapt', 'aria-hidden': 'true' }, el('input', { type: 'checkbox', switch: true, tabindex: '-1' })); document.body.append(hapticLabel); }
+    hapticLabel.click();
+  } catch { }
+  if (!S.ui.snd) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    audioCtx = audioCtx || new AC();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+    o.type = 'square'; o.frequency.value = 2200;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 0.025);
+  } catch { }
+}
+function wheelView() {
+  const m = mem(), A = arg || (arg = { book: 0, ch: 1, from: 'mem' });
+  let book = Number.isInteger(A.book) ? A.book : 0, ch = A.ch || 1, rot = -book * DIAL.step, k = 2, cy = 300, W = 390, lastA = 0, drag = false, pan = 0, frac = 0;
+  const TICK = 14, GEN = ZDIAL.R1 + ZDIAL.len(50); // Genesis' outer end, in dial units
+  const svg = sv('svg', { viewBox: '0 0 340 340', class: 'wsvg', 'aria-hidden': 'true' });
+  svg.append(dialArms(m, sv('g', { class: 'wbase' }), undefined, ZDIAL));
+  const hot = sv('g', {}), pick = sv('g', {}); svg.append(hot, pick);
+  const name = el('div', { class: 'wname' }), chap = el('div', { class: 'wch' }), stat = el('div', { class: 'l' });
+  const readL = el('button', { class: 'link wread', onclick: () => go('chap', { b: BOOKS[book].n, c: ch, back: ['wheel', { book, ch, from: A.from }] }) }, 'READ CHAPTER →');
+  const info = el('div', { class: 'winfo', 'aria-live': 'polite' }, name, chap, stat, readL);
+  const mark = el('div', { class: 'wmark' });
+  const stage = el('div', { class: 'wstage' }, svg, mark, info, el('div', { class: 'l whint' }, 'Spin to change book · slide out along it for chapter'));
+  const vis = () => W - 2 * TICK; // where Genesis ends: one tick-width short of the orange tick
+  const paint = () => {
+    const b = BOOKS[book]; A.book = book; A.ch = ch = Math.min(ch, b.c);
+    hot.replaceChildren(); for (let c = 1; c <= b.c; c++) hot.append(armSeg(book, c, ['#6E7761', '#2F382C', COL.or][chState(m, b.n, c)], ZDIAL));
+    pick.replaceChildren(armSeg(book, ch, '#DEC854', ZDIAL));
+    name.textContent = b.n; chap.textContent = 'Chapter ' + ch;
+    stat.textContent = ['Unread', 'Read', 'Memorized'][chState(m, b.n, ch)] + ' · ' + b.c + ' chapter' + (b.c > 1 ? 's' : '');
+    pan = 0; place();
+  };
+  const place = () => { svg.style.transform = 'translateX(' + pan + 'px) rotate(' + rot + 'rad)'; };
+  const layout = () => {
+    W = stage.clientWidth; const H = stage.clientHeight; if (!W) return;
+    k = vis() / GEN; cy = H / 2; const S2 = 340 * k;
+    Object.assign(svg.style, { width: S2 + 'px', height: S2 + 'px', left: (-S2 / 2) + 'px', top: (cy - S2 / 2) + 'px' });
+    Object.assign(mark.style, { top: (cy - 1) + 'px', width: TICK + 'px' }); info.style.bottom = (H - cy + 26) + 'px'; paint();
+  };
+  const at = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const pickCh = (x, y) => { // finger distance from the centre picks the chapter under it
+    const b = BOOKS[book], inner = ZDIAL.R1 * k, d = Math.hypot(x, y - cy), outer = (ZDIAL.R1 + ZDIAL.len(b.c)) * k;
+    frac = Math.max(0, Math.min(1, (d - inner) / (outer - inner))); // finger sits right on the chapter it picks
+    return Math.max(1, Math.min(b.c, Math.ceil(frac * b.c)));
+  };
+  stage.addEventListener('pointerdown', e => {
+    if (e.target.closest('.winfo')) return;
+    drag = true; try { stage.setPointerCapture(e.pointerId); } catch { }
+    svg.classList.remove('snap'); const [x, y] = at(e); lastA = Math.atan2(y - cy, x);
+    const c2 = pickCh(x, y); if (c2 !== ch) { ch = c2; tick(); } paint();
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!drag) return; const [x, y] = at(e), a = Math.atan2(y - cy, x); let da = a - lastA;
+    if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
+    lastA = a; rot += da;
+    const b2 = ((Math.round(-rot / DIAL.step) % 66) + 66) % 66; let changed = false;
+    if (b2 !== book) { book = b2; changed = true; }
+    const c2 = pickCh(x, y); if (c2 !== ch) { ch = c2; changed = true; }
+    if (changed) tick(); paint();
+  });
+  const end = () => { if (!drag) return; drag = false; rot = -Math.round(-rot / DIAL.step) * DIAL.step; svg.classList.add('snap'); place(); };
+  stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  frac = BOOKS[book].c > 1 ? (ch - 0.5) / BOOKS[book].c : 0;
+  requestAnimationFrame(layout); setTimeout(layout, 60);
+  window.onresize = layout;
+  return el('div', {}, hdr('The books', linkBtn('BACK', () => go(A.from || 'mem'))), stage);
+}
+
 function chapterRing(m) {
-  const s = sv('svg', { viewBox: '0 0 340 340', class: 'chart ring', role: 'img', 'aria-label': 'Chapters circle: 1,189 chapters in Bible order' });
+  const s = sv('svg', { viewBox: '0 0 340 340', class: 'chart ring', role: 'img', 'aria-label': 'Chapters circle: 1,189 chapters in Bible order. Touch a book to see its chapters read.' });
   const R = 128, GAPU = 2, unit = 2 * Math.PI / (CHAPTERS + 66 * GAPU);
-  const pt = a => (170 + R * Math.cos(a - Math.PI / 2)).toFixed(2) + ' ' + (170 + R * Math.sin(a - Math.PI / 2)).toFixed(2);
-  const arc = (a1, a2, col) => s.append(sv('path', { d: 'M' + pt(a1) + ' A' + R + ' ' + R + ' 0 ' + (a2 - a1 > Math.PI ? 1 : 0) + ' 1 ' + pt(a2), stroke: col, 'stroke-width': 22, fill: 'none' }));
-  let pos = 0, read = 0, memd = 0;
+  const pt = (a, r = R) => (170 + r * Math.cos(a - Math.PI / 2)).toFixed(2) + ' ' + (170 + r * Math.sin(a - Math.PI / 2)).toFixed(2);
+  const arc = (a1, a2, col, w = 22, r = R) => sv('path', { d: 'M' + pt(a1, r) + ' A' + r + ' ' + r + ' 0 ' + (a2 - a1 > Math.PI ? 1 : 0) + ' 1 ' + pt(a2, r), stroke: col, 'stroke-width': w, fill: 'none' });
+  let pos = 0, read = 0, memd = 0; const span = [];
   for (const b of BOOKS) {
-    let st = chState(m, b.n, 1), from = 0;
+    let st = chState(m, b.n, 1), from = 0, br = 0;
     for (let c = 1; c <= b.c + 1; c++) {
       const k = c <= b.c ? chState(m, b.n, c) : -1;
-      if (c <= b.c) { if (k >= 1) read++; if (k === 2) memd++; }
-      if (c > 1 && k !== st) { arc((pos + from) * unit, (pos + c - 1) * unit, stateCol(st)); st = k; from = c - 1; }
+      if (c <= b.c) { if (k >= 1) { read++; br++; } if (k === 2) memd++; }
+      if (c > 1 && k !== st) { s.append(arc((pos + from) * unit, (pos + c - 1) * unit, stateCol(st))); st = k; from = c - 1; }
     }
+    span.push({ b, a1: (pos - GAPU / 2) * unit, a2: (pos + b.c + GAPU / 2) * unit, s1: pos * unit, s2: (pos + b.c) * unit, r: br });
     pos += b.c + GAPU;
   }
-  const tx = (y, t, cls) => { const n = sv('text', { x: 170, y, 'text-anchor': 'middle', class: cls }); n.textContent = t; s.append(n); };
-  tx(166, num(read), 'ringbig'); tx(190, 'chapters read', 'ringsm'); tx(208, num(memd) + ' with a memorized verse', 'ringsm');
-  return s;
+  const hl = sv('g', {}); s.append(hl);
+  const tx = (y, t, cls) => { const n = sv('text', { x: 170, y, 'text-anchor': 'middle', class: cls }); n.textContent = t; s.append(n); return n; };
+  const t1 = tx(166, num(read), 'ringbig'), t2 = tx(190, 'chapters read', 'ringsm'), t3 = tx(208, num(memd) + ' with a memorized verse', 'ringsm');
+  const showAll = () => { hl.replaceChildren(); t1.textContent = num(read); t2.textContent = 'chapters read'; t3.textContent = num(memd) + ' with a memorized verse'; };
+  let cur = null;
+  const at = e => { // which book is under the finger (any distance from the centre counts)
+    const r = s.getBoundingClientRect(); let a = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) + Math.PI / 2;
+    a = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return span.find(x => a >= x.a1 && a < x.a2) || null;
+  };
+  const show = x => {
+    if (!x || x === cur) return; cur = x; tick();
+    hl.replaceChildren(arc(x.s1, x.s2, '#505A4B', 4, R + 18));
+    t1.textContent = x.r + ' of ' + x.b.c; t2.textContent = x.b.n; t3.textContent = x.r === x.b.c ? 'every chapter read' : 'chapters read';
+  };
+  const box = el('div', { class: 'chartbtn ringbox' }, s);
+  box.addEventListener('pointerdown', e => { try { box.setPointerCapture(e.pointerId); } catch { } show(at(e)); });
+  box.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') show(at(e)); });
+  const off = () => { cur = null; setTimeout(() => { if (!cur) showAll(); }, 1800); }; // the book stays up a moment after you let go
+  box.addEventListener('pointerup', off); box.addEventListener('pointercancel', off);
+  return box;
 }
 const legend = () => el('div', { class: 'legend' }, [['or', 'Memorized'], ['ol', 'Read'], ['pl', 'Unread']].map(([c, t]) => el('span', {}, el('i', { class: 'sw-' + c }), t)));
 
 // ---------- layout pieces ----------
+let lastView = null;
 const TABS = [['mem', 'Memorize'], ['lib', 'Library'], ['pray', 'Prayer'], ['cal', 'Calendar'], ['stats', 'Stats']];
-const TAB_OF = { quiz: 'mem', mem: 'mem', read: 'mem', review: 'mem', favs: 'mem', lists: 'mem', set: 'mem', books: 'stats', book: 'stats', chap: 'stats', lib: 'lib', libEdit: 'lib', libImport: 'lib', pray: 'pray', req: 'pray', cal: 'cal', stats: 'stats' };
-function go(v, a = null) { view = v; arg = a; menu = false; revShown = false; addOpen = false; render(); window.scrollTo(0, 0); }
+const TAB_OF = { test: 'mem', wheel: 'mem', quiz: 'mem', mem: 'mem', read: 'mem', review: 'mem', favs: 'mem', lists: 'mem', set: 'mem', books: 'stats', book: 'stats', chap: 'stats', lib: 'lib', libEdit: 'lib', libImport: 'lib', pray: 'pray', req: 'pray', cal: 'cal', stats: 'stats' };
+function go(v, a = null) { if (v !== 'test') testRes = null; view = v; arg = a; menu = false; revShown = false; addOpen = false; render(); window.scrollTo(0, 0); }
 const hdr = (left, right) => el('div', { class: 'top' }, el('span', {}, left), right == null ? null : typeof right === 'string' ? el('span', {}, right) : right);
 const linkBtn = (t, fn) => el('button', { class: 'link', onclick: fn }, t);
 const seg = (opts, cur, fn, cls = '') => el('div', { class: 'sw ' + cls }, opts.map(([k, n]) => el('button', { class: cur === k ? 'on' : '', 'aria-pressed': cur === k ? 'true' : 'false', onclick: () => fn(k) }, n)));
@@ -262,9 +388,11 @@ const fld = (label, input) => el('label', { class: 'fld' }, el('span', { class: 
 
 async function render() {
   await loadTx(); await loadQuiz();
-  const V = { quiz: quizView, mem: memView, read: readView, review: reviewView, books: booksView, book: bookView, chap: chapView, lib: libView, libEdit: libEditView, libImport: libImportView, pray: prayView, req: reqView, cal: calView, stats: statsView, set: setView, lists: listsView, favs: favView }[view] || memView;
-  const a = $('#app'); window.tickRead = null;
-  a.replaceChildren(V());
+  const V = { test: testView, wheel: wheelView, quiz: quizView, mem: memView, read: readView, review: reviewView, books: booksView, book: bookView, chap: chapView, lib: libView, libEdit: libEditView, libImport: libImportView, pray: prayView, req: reqView, cal: calView, stats: statsView, set: setView, lists: listsView, favs: favView }[view] || memView;
+  const a = $('#app'); window.tickRead = null; window.onresize = null; window.railSync = null;
+  const root = V(); if (view !== lastView) root.classList.add('anim'); lastView = view;
+  a.replaceChildren(root);
+  a.append(el('div', { class: 'topfade', 'aria-hidden': 'true' }), el('button', { class: 'totop', 'aria-label': 'Back to top', onclick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) }, icon('up', 20)));
   a.append(el('button', { class: 'menu' + (menu ? ' on' : ''), 'aria-label': 'Menu', 'aria-expanded': menu ? 'true' : 'false', onclick: () => { menu = !menu; render(); } }, icon('dots', 22)));
   if (menu) {
     const L = getList(S.list), due = dueReviews().length;
@@ -278,7 +406,7 @@ async function render() {
 // ---------- Memorize ----------
 function counter(m) {
   const n = String(Math.min(m.v, 99999)).padStart(5, '0');
-  return el('div', { class: 'cnt', 'aria-label': m.v + ' of ' + num(TOTAL) + ' verses memorized' }, el('span', { class: 'o' }, n.slice(0, 2) + ',' + n.slice(2)), el('span', { class: 'm' }, ' // ' + num(TOTAL)));
+  return el('div', { class: 'cnt', 'aria-label': m.v + ' of ' + num(TOTAL) + ' verses memorized' }, el('span', { class: 'o' }, n.slice(0, 2) + ',' + n.slice(2)), el('span', { class: 'm' }, ' / ' + num(TOTAL)));
 }
 function memView() {
   const m = mem(), c = S.cur, t = today(), p = c && parse(c.ref), L = getList(S.list), box = el('div', { class: 'card' }), due = dueReviews();
@@ -297,9 +425,10 @@ function memView() {
     if (span > 1 && c.len < 9 && !fin) box.append(el('div', { class: 'div' }), el('div', { class: 'l' }, 'Multi-verse passage · ' + span + ' verses'),
       el('div', { class: 'pair' }, [1, 2].map(k => el('button', { class: 'ghost', onclick: () => { c.len = Math.min(9, c.len + k); save(); render(); } }, 'EXTEND +' + k + ' DAY' + (k > 1 ? 'S' : '')))));
     if (fin) box.append(el('div', { class: 'div' }), ...[quizLine(p)].flat(),
-      el('button', { class: 'btn', onclick: () => { S.done[c.ref] = t; S.rv[c.ref] = { st: 0, due: addDays(t, STEPS[0]), last: '' }; S.chRead[p.b + ' ' + p.c] = 1; S.cur = null; save(); render(); } }, 'I HAVE MEMORIZED IT'));
+      el('button', { class: 'btn', onclick: () => go('test', { ref: c.ref, mode: 'memorize' }) }, 'TEST YOURSELF'),
+      el('p', { class: 'sm' }, 'Say or type it from memory. ' + S.ui.pass + '% of the words right marks it memorized.'));
     w.append(el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Chapters'), el('div', { class: 'h s22' }, p.b + ' ' + p.c),
-      el('p', { class: 'sm' }, 'Chapter summary not added yet. It will come from Matthew Henry’s Commentary (public domain), shown unedited.')));
+      henryBox(p.b, p.c)));
   }
   if (due.length) w.append(el('div', { class: 'duebar' }, el('div', {}, el('div', { class: 'l dk' }, 'Due for review'), el('div', { class: 'h s22' }, due.length + ' verse' + (due.length > 1 ? 's' : ''))), el('button', { class: 'blk', onclick: () => go('review') }, 'START')));
   return w;
@@ -334,8 +463,75 @@ function reviewView() {
     el('p', { class: 'l' }, (r.last ? 'Last reviewed ' + nice(r.last) + ' · ' : '') + 'Review ' + (r.st + 1) + ' of 5 (' + STEP_NAMES[r.st] + ')'));
   const grade = ok => { const st = ok ? Math.min(4, r.st + 1) : Math.max(0, r.st - 1); S.rv[ref] = { st, due: addDays(today(), STEPS[st]), last: today() }; S.rvc[ok ? 'k' : 'h']++; save(); revShown = false; render(); };
   w.append(el('div', { class: 'stick' }, revShown ? el('div', { class: 'pair' }, el('button', { class: 'btn dark', onclick: () => grade(true) }, 'I KNEW IT'), el('button', { class: 'btn or', onclick: () => grade(false) }, 'NEEDED HELP'))
-    : el('button', { class: 'btn', onclick: () => { revShown = true; render(); } }, 'SHOW VERSE')));
+    : el('div', {}, el('button', { class: 'btn', onclick: () => go('test', { ref, mode: 'review', back: 'review' }) }, 'TEST YOURSELF'), el('button', { class: 'ghost', onclick: () => { revShown = true; render(); } }, 'JUST SHOW THE VERSE'))));
   return w;
+}
+
+// ---------- Recite or type test ----------
+const words = t => String(t).toLowerCase().replace(/[‘’']/g, '').replace(/[^a-z0-9\s-]/g, ' ').replace(/-/g, ' ').split(/\s+/).filter(Boolean);
+function scoreWords(target, said) { // longest common run of words, in order; returns per-word hits and a 0..1 score
+  const T = words(target), A = words(said), n = T.length, mm = A.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(mm + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = mm - 1; j >= 0; j--) L[i][j] = T[i] === A[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const hit = new Array(n).fill(false); let i = 0, j = 0;
+  while (i < n && j < mm) { if (T[i] === A[j]) { hit[i] = true; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  return { T, hit, score: n ? L[0][0] / n : 0 };
+}
+let testRes = null, rec = null;
+function passTest(ref, mode) {
+  const t = today(), p = parse(ref);
+  if (mode === 'memorize') { S.done[ref] = t; S.rv[ref] = { st: 0, due: addDays(t, STEPS[0]), last: t }; S.chRead[p.b + ' ' + p.c] = 1; if (S.cur && S.cur.ref === ref) S.cur = null; }
+  else { const r = S.rv[ref] || { st: 0 }, st = Math.min(4, r.st + 1); S.rv[ref] = { st, due: addDays(t, STEPS[st]), last: t }; S.rvc.k++; }
+  save();
+}
+function testView() {
+  const { ref, mode } = arg || {}, p = ref && parse(ref); if (!p) return memView();
+  const target = refText(p), backTo = arg.back || 'mem';
+  const ta = el('textarea', { class: 'in', rows: 6, placeholder: 'Type the verse from memory…', 'aria-label': 'Your answer', autocapitalize: 'off', spellcheck: 'false' });
+  if (testRes && testRes.said) ta.value = testRes.said;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micB = SR ? el('button', { class: 'ghost', onclick: () => {
+    if (rec) { rec.stop(); return; }
+    try {
+      rec = new SR(); rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = true;
+      const base = ta.value ? ta.value + ' ' : '';
+      rec.onresult = e => { let s = ''; for (const r of e.results) s += r[0].transcript + ' '; ta.value = base + s.trim(); };
+      rec.onend = () => { rec = null; micB.textContent = 'RECITE OUT LOUD'; micB.classList.remove('live'); };
+      rec.onerror = () => { rec = null; micB.textContent = 'RECITE OUT LOUD'; micB.classList.remove('live'); };
+      rec.start(); micB.textContent = 'LISTENING… TAP TO STOP'; micB.classList.add('live');
+    } catch { rec = null; alert('Speech input is not available here. Type the verse instead.'); }
+  } }, 'RECITE OUT LOUD') : null;
+  const w = el('div', {}, hdr(mode === 'pop' ? 'Pop quiz' : mode === 'review' ? 'Review test' : 'Memory test', linkBtn('BACK', () => { testRes = null; if (rec) rec.stop(); go(backTo); })),
+    el('h1', { class: 'ref' }, ref), el('div', { class: 'l' }, 'From memory, ' + (SR ? 'say it or type it' : 'type it') + '. Punctuation and capitals don’t count.'));
+  if (!target) { w.append(el('p', {}, 'The Bible text is not loaded, so this verse cannot be checked.')); return w; }
+  if (testRes) {
+    const r = testRes, pct = Math.round(r.score * 100), ok = pct >= S.ui.pass;
+    w.append(el('div', { class: 'score' + (ok ? ' ok' : '') }, el('span', { class: 'big' }, pct + '%'), el('span', { class: 'l' }, ok ? 'Passed' : 'Needs ' + S.ui.pass + '%')),
+      el('p', { class: 'diff' }, r.T.map((x, i) => el('span', { class: r.hit[i] ? 'hit' : 'miss' }, x + ' '))),
+      el('p', { class: 'l' }, 'Underlined orange words were missed or out of order.'));
+    if (ok) {
+      if (!r.saved) { passTest(ref, mode); r.saved = true; }
+      w.append(el('p', {}, mode === 'memorize' ? 'Marked memorized. It comes back for review in 1 week.' : 'Nice. Its next review moves further out.'),
+        el('button', { class: 'btn', onclick: () => { testRes = null; go(backTo === 'review' ? 'review' : 'mem'); } }, 'DONE'));
+    } else {
+      w.append(el('button', { class: 'btn', onclick: () => { testRes = null; render(); } }, 'TRY AGAIN'));
+      if (mode !== 'memorize') w.append(el('button', { class: 'ghost', onclick: () => { const r0 = S.rv[ref] || { st: 0 }, st = Math.max(0, r0.st - 1); S.rv[ref] = { st, due: addDays(today(), STEPS[st]), last: today() }; S.rvc.h++; save(); testRes = null; go(backTo); } }, 'I NEED MORE PRACTICE'));
+    }
+    return w;
+  }
+  w.append(ta, micB, el('button', { class: 'btn', onclick: () => { if (rec) rec.stop(); const said = ta.value.trim(); if (!said) return; testRes = Object.assign(scoreWords(target, said), { said }); render(); } }, 'CHECK'),
+    SR ? el('p', { class: 'l mt' }, 'Speech is turned into text by your phone’s speech service, which may send audio to Apple or Google.') : null);
+  return w;
+}
+function maybePopQuiz() { // now and then, on opening the app, ask for an older memorized verse
+  const f = S.ui.popf, refs = Object.keys(S.done); if (f === 'off' || !refs.length || menu || view !== 'mem') return;
+  const hours = (Date.now() - (S.pop || 0)) / 36e5; if (hours < 20 || (f === 'some' && Math.random() < 0.5)) return;
+  S.pop = Date.now(); save();
+  const ref = refs.sort((a, b) => ((S.rv[a] || {}).last || '') < ((S.rv[b] || {}).last || '') ? -1 : 1)[Math.floor(Math.random() * Math.min(3, refs.length))];
+  const close = () => box.remove();
+  const box = el('div', { class: 'popq', role: 'dialog', 'aria-label': 'Pop quiz' },
+    el('div', { class: 'popcard' }, el('div', { class: 'l' }, 'Pop quiz'), el('div', { class: 'h s22' }, ref), el('p', { class: 'sm' }, 'Can you still say it from memory?'),
+      el('button', { class: 'btn', onclick: () => { close(); go('test', { ref, mode: 'pop' }); } }, 'TEST ME'), el('button', { class: 'ghost', onclick: close }, 'LATER')));
+  document.body.append(box);
 }
 
 // ---------- Books / chapters zoom ----------
@@ -358,13 +554,37 @@ function bookView() {
   }
   return el('div', {}, hdr(b.nt ? 'New Testament' : 'Old Testament', linkBtn('BACK', () => go('books'))), el('h1', {}, b.n), legend(), el('p', { class: 'l' }, 'Each square is one verse. Tap a chapter to read it.'), list);
 }
+// Matthew Henry's own opening words for each chapter (public domain, from CCEL), shown unedited:
+// the first five sentences, and "See more" for the rest of his introduction.
+const HB = {}, mhOpen = {}, BD = {};
+// one file per book (data/books/<Book>.json) holds its quiz questions and Henry's chapter introductions
+const bookData = b => BD[b] || (BD[b] = jget('data/books/' + b.replace(/ /g, '_') + '.json').catch(e => { delete BD[b]; throw e; }));
+function loadHenry(b) {
+  if (HB[b] !== undefined) return; HB[b] = null;
+  bookData(b).then(d => { HB[b] = d && typeof d.henry === 'object' ? d.henry : false; render(); }).catch(() => { HB[b] = false; render(); });
+}
+function henryBox(b, c) {
+  loadHenry(b); const k = b + ' ' + c, d = HB[b], e = d && d[k];
+  const w = el('div', { class: 'mh' }, el('div', { class: 'l' }, 'Matthew Henry · chapter summary'));
+  if (d === null) return w.append(el('p', { class: 'sm' }, 'Loading…')), w;
+  if (!e) return w.append(el('p', { class: 'sm' }, 'No summary.')), w;
+  const more = e.r ? e.r.split('\n\n') : [];
+  w.append(el('p', { class: 'mhtxt' }, e.f + (mhOpen[k] && more[0] ? ' ' + more[0] : ''))); // the rest picks up mid-paragraph
+  if (e.r) {
+    if (mhOpen[k]) more.slice(1).forEach(t => w.append(el('p', { class: 'mhtxt' }, t)));
+    w.append(el('button', { class: 'link', onclick: () => { mhOpen[k] = !mhOpen[k]; render(); } }, mhOpen[k] ? 'SEE LESS' : 'SEE MORE'));
+  }
+  w.append(el('div', { class: 'sm mhsrc' }, 'Commentary on the Whole Bible (1706), via CCEL.'));
+  return w;
+}
 function chapView() {
   const { b, c } = arg || {}; if (!BOOK[b]) return booksView();
   const k = b + ' ' + c, rd = !!S.chRead[k];
-  return el('div', {}, hdr(TR[S.tr], linkBtn('BACK', () => go('book', b))), el('h1', {}, k), chapterBody(chapterText(b, c)),
+  const bk = arg.back, back = () => bk ? go(bk[0], bk[1]) : go('book', b), nav2 = n => go('chap', { b, c: n, back: bk });
+  return el('div', {}, hdr(TR[S.tr], linkBtn('BACK', back)), el('h1', {}, k), el('div', { class: 'outline mhbox' }, henryBox(b, c)), chapterBody(chapterText(b, c)),
     el('button', { class: rd ? 'ghost' : 'btn', onclick: () => { if (rd) delete S.chRead[k]; else S.chRead[k] = 1; save(); render(); } }, rd ? 'MARKED READ · UNDO' : 'MARK CHAPTER READ'),
-    el('div', { class: 'pair mt' }, el('button', { class: 'ghost', disabled: c <= 1, onclick: () => go('chap', { b, c: c - 1 }) }, '‹ CHAPTER ' + (c - 1 || '')),
-      el('button', { class: 'ghost', disabled: c >= BOOK[b].c, onclick: () => go('chap', { b, c: c + 1 }) }, 'CHAPTER ' + (c < BOOK[b].c ? c + 1 : '') + ' ›')));
+    el('div', { class: 'pair mt' }, el('button', { class: 'ghost', disabled: c <= 1, onclick: () => nav2(c - 1) }, '‹ CHAPTER ' + (c - 1 || '')),
+      el('button', { class: 'ghost', disabled: c >= BOOK[b].c, onclick: () => nav2(c + 1) }, 'CHAPTER ' + (c < BOOK[b].c ? c + 1 : '') + ' ›')));
 }
 
 // ---------- Calendar ----------
@@ -404,61 +624,120 @@ const cmp = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
 const tKey = t => t.replace(/^(the|a|an)\s+/i, '');
 const lastName = a => (a || '').trim().split(/\s+/).pop() || '';
 const days = b => b.start && b.end ? diff(b.end, b.start) + 1 : null;
+// Covers: Open Library (Internet Archive) lookup by title and author, only when the user taps "Find covers".
+let coverJob = null, libMenu = null;
+const coverUrl = b => b.cover ? 'https://covers.openlibrary.org/b/id/' + b.cover + '-M.jpg' : '';
+async function lookupCover(b) {
+  const by = b.author && !/^(phaidon|tyndale|holman|thomas nelson|eerdmans|reader's digest|national geographic|brompton|alabaster|popular mechanics|publications international|amg publishers|serendipity|leisure arts|entrepreneur press|tolle lege press|encyclopaedia britannica)$/i.test(b.author) ? '&author=' + encodeURIComponent(b.author.split(/ & | and | with /)[0]) : '';
+  const r = await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i&title=' + encodeURIComponent(b.title.replace(/\(.*?\)/g, '').trim()) + by, { referrerPolicy: 'no-referrer' });
+  if (!r.ok) throw new Error('lookup');
+  const d = await r.json(), id = d && d.docs && d.docs[0] && d.docs[0].cover_i;
+  b.cover = Number.isInteger(id) && id > 0 ? id : 0;
+}
+async function findCovers() {
+  if (coverJob) return;
+  const todo = S.books.filter(b => b.cover == null); coverJob = { done: 0, n: todo.length, err: 0 }; render();
+  for (const b of todo) {
+    try { await lookupCover(b); } catch { coverJob.err++; if (coverJob.err > 5) break; }
+    coverJob.done++; if (coverJob.done % 8 === 0) { save(); if (view === 'lib') render(); }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  const failed = coverJob.err > 5; coverJob = null; save(); if (view === 'lib') render();
+  if (failed) alert('Open Library could not be reached. Try again later.');
+}
+function coverEl(b, tone) {
+  const box = el('span', { class: 'cvbox ' + tone });
+  if (b.cover) { const img = el('img', { src: coverUrl(b), alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', class: 'cvimg' }); img.onerror = () => { img.remove(); box.append(glyph()); }; box.append(img); }
+  else box.append(glyph());
+  return box;
+}
+const chips = (label, opts, cur, fn) => el('div', { class: 'chips2' }, label ? el('span', { class: 'l' }, label) : null, opts.map(([k, n]) => el('button', { class: 'chip' + (cur === k ? ' on' : ''), 'aria-pressed': cur === k ? 'true' : 'false', onclick: () => fn(k) }, n)));
+function azRail(has, listEl) { // A to Z index for the author list: tap or slide to jump
+  const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), bubble = el('div', { class: 'azbub', 'aria-hidden': 'true' });
+  let cur = '', on = false;
+  const jump = L => { const t = document.getElementById('L-' + L); if (t) t.scrollIntoView({ block: 'start' }); };
+  const at = e => {
+    const r = rail.getBoundingClientRect(), i = Math.max(0, Math.min(25, Math.floor((e.clientY - r.top) / r.height * 26)));
+    let L = AZ[i]; if (!has[L]) for (let d = 1; d < 26; d++) { if (has[AZ[i + d]]) { L = AZ[i + d]; break; } if (has[AZ[i - d]]) { L = AZ[i - d]; break; } }
+    if (L && L !== cur) { cur = L; jump(L); tick(); bubble.textContent = L; }
+    bubble.style.top = Math.max(r.top, Math.min(r.bottom - 56, e.clientY - 28)) + 'px'; bubble.classList.add('on');
+  };
+  const rail = el('div', { class: 'azrail', role: 'navigation', 'aria-label': 'Jump to authors by last name' },
+    AZ.map(L => el('button', { class: has[L] ? 'on' : '', disabled: !has[L], 'aria-label': has[L] ? 'Authors starting with ' + L : L + ', none', onclick: e => { e.preventDefault(); if (has[L]) jump(L); } }, L)));
+  rail.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; on = true; try { rail.setPointerCapture(e.pointerId); } catch { } at(e); e.preventDefault(); });
+  rail.addEventListener('pointermove', e => { if (on) at(e); });
+  const end = () => { on = false; cur = ''; setTimeout(() => bubble.classList.remove('on'), 300); };
+  rail.addEventListener('pointerup', end); rail.addEventListener('pointercancel', end);
+  // keep the rail beside the list only, never over the controls above it
+  window.railSync = () => { if (!rail.isConnected) return; const t = listEl.getBoundingClientRect().top; rail.style.top = Math.max(70, t + 8) + 'px'; };
+  requestAnimationFrame(window.railSync);
+  return el('div', {}, rail, bubble);
+}
 function libView() {
   const u = S.ui, q = libQ.trim().toLowerCase(), wish = u.lib === 'wish';
   const match = b => !q || (b.title + ' ' + b.author + ' ' + b.subject).toLowerCase().includes(q);
   let items = S.books.filter(b => b.own === u.lib && match(b) && (wish || u.f === 'all' || b.st === u.f));
   const byT = (a, b) => cmp(tKey(a.title), tKey(b.title));
-  items.sort(u.sort === 'author' ? (a, b) => cmp(lastName(a.author) || '~', lastName(b.author) || '~') || byT(a, b)
-    : u.sort === 'subject' ? (a, b) => cmp(a.subject || '~', b.subject || '~') || byT(a, b)
+  const last = (x, y) => (!x) - (!y);
+  items.sort(u.sort === 'author' ? (a, b) => last(a.author, b.author) || cmp(lastName(a.author), lastName(b.author)) || cmp(a.author, b.author) || byT(a, b)
+    : u.sort === 'subject' ? (a, b) => last(a.subject, b.subject) || cmp(a.subject, b.subject) || byT(a, b)
       : u.sort === 'date' ? (a, b) => ((b.end || b.start || b.added) > (a.end || a.start || a.added) ? 1 : -1) : byT);
-  const groupOf = b => u.sort === 'subject' ? (b.subject || 'No subject') : u.sort === 'author' ? 'Author last name ' + ((lastName(b.author)[0] || '?').toUpperCase()) : null;
+  const groupOf = b => u.sort === 'subject' ? (b.subject || 'No subject') : u.sort === 'author' ? (b.author || 'Unknown author') : null;
+  const gcount = {}; for (const b of items) { const g = groupOf(b); if (g) gcount[g] = (gcount[g] || 0) + 1; } // titles under each author or subject
   const set = (k, v) => { u[k] = v; save(); render(); };
-  const search = el('input', { type: 'search', class: 'in', id: 'libq', placeholder: 'Type a title', 'aria-label': 'Store check: search a title', value: libQ, oninput: e => { libQ = e.target.value; const pos = e.target.selectionStart; render().then(() => { const s = $('#libq'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); } });
-  const w = el('div', {}, hdr('Library', el('span', { class: 'row gap' }, 'Cover:', linkBtn(u.cov === 'light' ? '[LIGHT]' : 'LIGHT', () => set('cov', 'light')), '|', linkBtn(u.cov === 'dark' ? '[DARK]' : 'DARK', () => set('cov', 'dark')))),
-    el('h1', {}, 'Library'), el('div', { class: 'l' }, 'Store check: search a title'), search);
+  const search = el('input', { type: 'search', class: 'in', id: 'libq', placeholder: 'Store check: type a title', 'aria-label': 'Store check: search a title', value: libQ, oninput: e => { libQ = e.target.value; const pos = e.target.selectionStart; render().then(() => { const s = $('#libq'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); } });
+  const B = S.books, chr = B.filter(b => b.cat === 'christian').length, missing = B.filter(b => b.cover == null).length;
+  const addB = el('button', { class: 'iconbtn', 'aria-label': 'Add a book', onclick: () => go('libEdit', null) }, icon('plus', 20));
+  const w = el('div', {}, hdr('Library', el('span', { class: 'row gap' }, linkBtn('IMPORT', () => go('libImport')), addB)), el('h1', { class: 'h1sm' }, 'Library'), search);
   if (q) {
     const hit = S.books.filter(b => b.own === 'owned' && match(b));
     w.append(el('div', { class: 'check' + (hit.length ? ' yes' : '') }, hit.length ? hit.slice(0, 3).map(b => 'YOU OWN THIS · ' + b.title + (b.rating != null ? ' · ' + b.rating + '/10' : '') + (b.end ? ' · Finished ' + nice(b.end) : '')).join('\n') : 'Not in your owned books.'));
   }
+  // Owned / Wish list tabs, with the Christian : Other ratio tucked on the right
+  w.append(el('div', { class: 'tabs2' }, [['owned', 'Owned'], ['wish', 'Wish list']].map(([k, n]) => el('button', { class: 'tab2' + (u.lib === k ? ' on' : ''), 'aria-pressed': u.lib === k ? 'true' : 'false', onclick: () => set('lib', k) }, n + ' ' + B.filter(b => b.own === k).length)),
+    el('span', { class: 'ratiomini', title: 'Christian : Other' }, el('span', { class: 'ratio2' }, el('i', { style: 'width:' + (B.length ? chr / B.length * 100 : 0) + '%' })), chr + ':' + (B.length - chr))));
+  // one line of dropdowns
+  const names = { sort: { az: 'A–Z', author: 'Author', subject: 'Subject', date: 'Date' }, view: { covers: 'Covers', titles: 'Titles', detail: 'Detail' }, f: { all: 'All', reading: 'Reading', read: 'Read' }, cov: { dark: 'Dark', light: 'Light' } };
+  const dd = (key, label, extra) => {
+    const open = libMenu === key, menu = open ? el('div', { class: 'ddmenu', role: 'menu' },
+      Object.entries(names[key === 'covers' ? 'cov' : key]).map(([k, n]) => el('button', { role: 'menuitemradio', 'aria-checked': u[key === 'covers' ? 'cov' : key] === k ? 'true' : 'false', class: u[key === 'covers' ? 'cov' : key] === k ? 'on' : '', onclick: () => { libMenu = null; set(key === 'covers' ? 'cov' : key, k); } }, (key === 'covers' ? 'Tone: ' : '') + n)), extra || null) : null;
+    return el('span', { class: 'ddwrap' }, el('button', { class: 'dd' + (open ? ' open' : ''), 'aria-haspopup': 'menu', 'aria-label': label + ': ' + (key === 'covers' ? names.cov[u.cov] : names[key][u[key]]), 'aria-expanded': open ? 'true' : 'false', onclick: () => { libMenu = open ? null : key; render(); } },
+      label + ' ▾'), menu);
+  };
+  const findB = missing && !coverJob ? el('button', { class: 'ddx', onclick: () => { libMenu = null; if (confirm('Look up covers for ' + missing + ' books on Open Library? This sends each title and author to openlibrary.org.')) findCovers(); else render(); } }, 'Find ' + missing + ' covers') : null;
+  w.append(el('div', { class: 'ddrow' }, dd('sort', 'Sort'), dd('view', 'View'), wish ? null : dd('f', 'Show'), dd('covers', 'Covers', findB)));
+  if (coverJob) w.append(el('div', { class: 'l mt' }, 'Finding covers… ' + coverJob.done + ' of ' + coverJob.n));
+  // currently reading: one compact row each
   const reading = S.books.filter(b => b.own === 'owned' && b.st === 'reading');
-  if (!q && !wish) for (const b of reading.slice(0, 3)) {
-    const pgIn = el('input', { class: 'in pgin', type: 'number', inputmode: 'numeric', min: 0, value: b.pg ?? '', 'aria-label': 'Current page' });
-    w.append(el('div', { class: 'card' }, el('div', { class: 'l' }, 'Currently reading'),
-      el('div', { class: 'row top-al gap' }, glyph('lite'), el('div', { class: 'grow' }, el('div', { class: 'h s20' }, b.title),
-        el('div', { class: 'sm' }, [b.author, b.start ? 'Started ' + nice(b.start) : '', b.start ? 'Day ' + (diff(today(), b.start) + 1) : ''].filter(Boolean).join(' · ')),
-        b.pages ? el('div', { class: 'ratio slim' }, el('i', { style: 'width:' + Math.min(100, (b.pg || 0) / b.pages * 100) + '%' })) : null,
-        el('div', { class: 'sm' }, 'Page ' + (b.pg ?? 0) + (b.pages ? ' of ' + b.pages : '')))),
-      el('div', { class: 'row gap mt' }, pgIn, el('button', { class: 'btn nm', onclick: () => { const v = int(pgIn.value, 0, 50000); if (v === null) return; b.pg = b.pages ? Math.min(v, b.pages) : v; save(); render(); } }, 'UPDATE PAGE'))));
-  }
-  const B = S.books, chr = B.filter(b => b.cat === 'christian').length;
-  w.append(el('div', { class: 'l sec' }, 'Christian : Other'), el('div', { class: 'ratio' }, el('i', { style: 'width:' + (B.length ? chr / B.length * 100 : 0) + '%' })),
-    el('div', { class: 'l' }, chr + ' Christian · ' + (B.length - chr) + ' other · ' + B.length + ' total'),
-    seg([['owned', 'Owned'], ['wish', 'Wish list']], u.lib, v => set('lib', v), 'mt'),
-    el('div', { class: 'l sec' }, 'View'), seg([['covers', 'Covers'], ['titles', 'Titles'], ['detail', 'Detail']], u.view, v => set('view', v)),
-    el('div', { class: 'l sec' }, 'Sort by'), seg([['az', 'A-Z'], ['author', 'Author'], ['subject', 'Subject'], ['date', 'Date']], u.sort, v => set('sort', v)));
-  if (!wish) w.append(seg([['all', 'All'], ['reading', 'Reading'], ['read', 'Read']], u.f, v => set('f', v), 'small'));
-  w.append(el('button', { class: 'dashed', onclick: () => go('libImport') }, 'Import: paste a list, upload a CSV, or add one by one'));
+  if (!q && !wish) for (const b of reading.slice(0, 2)) w.append(el('button', { class: 'readrow', onclick: () => go('libEdit', b.id) }, el('span', { class: 'cvthumb sm28' }, coverEl(b, 'dark')),
+    el('span', { class: 'grow' }, el('span', { class: 'l blk2' }, 'Reading · day ' + (b.start ? diff(today(), b.start) + 1 : '–')), el('span', { class: 'h s16 blk2' }, b.title),
+      b.pages ? el('span', { class: 'ratio slim blk2' }, el('i', { style: 'width:' + Math.min(100, (b.pg || 0) / b.pages * 100) + '%' })) : null),
+    el('span', { class: 'sm' }, 'p. ' + (b.pg ?? 0) + (b.pages ? '/' + b.pages : ''))));
   const open = b => () => go('libEdit', b.id);
   const rating = b => b.rating != null ? el('span', { class: 'rate' }, el('b', {}, String(b.rating)), '/10') : null;
-  const body = el('div', { class: 'full' });
+  const sub = u.sort === 'author';
+  const body = el('div', { class: 'full mt' + (sub ? ' railpad' : '') });
   if (!items.length) body.append(el('p', { class: 'l pad' }, q ? 'No matches.' : 'No books here yet. Tap + to add one.'));
-  let g = null, grid = null;
+  let g = null, grid = null; const anchors = {};
   items.forEach((b, i) => {
     const gk = groupOf(b);
-    if (gk !== g) { g = gk; if (gk) body.append(el('div', { class: u.view === 'covers' ? 'h s20 pad gh' : 'l pad gh' }, gk)); grid = null; }
+    if (gk !== g) {
+      g = gk; grid = null;
+      if (gk) { const L = sub ? ((lastName(b.author)[0] || '#').toUpperCase()) : ''; const id = sub && b.author && !anchors[L] ? 'L-' + L : null; if (id) anchors[L] = 1; body.append(el('div', { class: 'gh pad' + (sub ? ' auth' : ''), id }, gk, el('span', { class: 'ghn' }, String(gcount[gk])))); }
+    }
     if (u.view === 'covers') {
       if (!grid) body.append(grid = el('div', { class: 'covers pad' }));
-      grid.append(el('button', { class: 'cv ' + u.cov, 'aria-label': b.title, onclick: open(b) }, glyph(), el('span', { class: 'ct' }, b.title)));
-    } else if (u.view === 'titles') body.append(el('button', { class: 'trow', onclick: open(b) }, el('span', { class: 'h s16' }, b.title), rating(b)));
-    else body.append(el('div', { class: 'bk' }, el('button', { class: 'bkmain', onclick: open(b) }, glyph(i % 2 ? 'lite' : 'dk'),
-      el('span', { class: 'grow' }, el('span', { class: 'h s18 blk2' }, b.title),
-        el('span', { class: 'sm blk2' }, [b.author, b.cat === 'christian' ? 'Christian' : 'Other', wish ? b.subject : ''].filter(Boolean).join(' · ')),
+      grid.append(el('button', { class: 'cv', 'aria-label': b.title, onclick: open(b) }, coverEl(b, i % 2 && u.cov === 'mix' ? 'light' : u.cov), el('span', { class: 'ct' + (sub ? ' subt' : '') }, b.title)));
+    } else if (u.view === 'titles') body.append(el('button', { class: 'trow' + (sub ? ' subrow' : ''), onclick: open(b) }, el('span', { class: sub ? 'subt' : 'h s16' }, b.title), rating(b)));
+    else body.append(el('div', { class: 'bk' }, el('button', { class: 'bkmain', onclick: open(b) }, el('span', { class: 'cvthumb' }, coverEl(b, i % 2 ? 'light' : 'dark')),
+      el('span', { class: 'grow' }, el('span', { class: 'h s18 blk2' + (sub ? ' subt' : '') }, b.title),
+        el('span', { class: 'sm blk2' }, [sub ? '' : b.author, b.cat === 'christian' ? 'Christian' : 'Other', b.subject].filter(Boolean).join(' · ')),
         !wish && (b.start || b.end) ? el('span', { class: 'sm blk2' }, (b.start ? nice(b.start) : '…') + ' to ' + (b.end ? nice(b.end) : '…') + (days(b) ? ' · ' + days(b) + ' days' : '')) : null,
         !wish ? el('span', { class: 'sm blk2' }, { not: 'Not started', reading: 'Reading', read: 'Read' }[b.st]) : null)),
       wish ? el('button', { class: 'own', onclick: () => { b.own = 'owned'; save(); render(); } }, 'I OWN IT') : rating(b)));
   });
-  w.append(body, el('p', { class: 'l mt' }, 'Cover pictures need a book lookup service (planned). These are placeholders.'), fab(() => go('libEdit', null)));
+  w.append(body);
+  if (sub && Object.keys(anchors).length > 1) w.append(azRail(anchors, body));
   return w;
 }
 function libEditView() {
@@ -469,6 +748,7 @@ function libEditView() {
     author: el('input', { class: 'in', value: b.author, maxlength: 120 }),
     start: el('input', { class: 'in', type: 'date', value: b.start }), end: el('input', { class: 'in', type: 'date', value: b.end }),
     pages: el('input', { class: 'in', type: 'number', inputmode: 'numeric', min: 0, value: b.pages ?? '' }),
+    pg: el('input', { class: 'in', type: 'number', inputmode: 'numeric', min: 0, value: b.pg ?? '' }),
     chapters: el('input', { class: 'in', type: 'number', inputmode: 'numeric', min: 0, value: b.chapters ?? '' }),
     subject: el('input', { class: 'in', value: b.subject, maxlength: 60, list: 'subjects' }),
     notes: el('textarea', { class: 'in', rows: 3, maxlength: 2000, value: b.notes })
@@ -479,7 +759,7 @@ function libEditView() {
   const err = el('p', { class: 'err', role: 'alert' });
   const saveB = () => {
     const v = k => F[k].value, n = k => v(k) === '' ? null : +v(k);
-    const c = cleanBook({ ...b, title: v('title'), author: v('author'), start: v('start'), end: v('end'), pages: n('pages'), chapters: n('chapters'), subject: v('subject'), notes: v('notes') });
+    const c = cleanBook({ ...b, title: v('title'), author: v('author'), start: v('start'), end: v('end'), pages: n('pages'), pg: n('pg'), chapters: n('chapters'), subject: v('subject'), notes: v('notes') });
     if (!c) { err.textContent = 'A title is needed.'; return; }
     if (c.end && c.start && c.end < c.start) { err.textContent = 'Finished date is before the started date.'; return; }
     if (isNew) S.books.push(c); else S.books[S.books.indexOf(orig)] = c;
@@ -488,12 +768,15 @@ function libEditView() {
   return el('div', {}, hdr(isNew ? 'Add a book' : 'Edit book', linkBtn('CANCEL', () => go('lib'))),
     fld('Title', F.title), el('p', { class: 'l' }, 'Book lookup by title or ISBN: planned, not built yet.'), fld('Author', F.author),
     el('div', { class: 'pair' }, fld('Pages', F.pages), fld('Chapters', F.chapters)),
+    fld('Current page', F.pg),
     el('div', { class: 'l sec' }, 'Type'), segLocal([['christian', 'Christian'], ['other', 'Other']], () => b.cat, k => b.cat = k),
     el('div', { class: 'l sec' }, 'Status'), segLocal([['reading', 'Reading'], ['read', 'Read'], ['not', 'Not started']], () => b.st, k => b.st = k),
     el('div', { class: 'l sec' }, 'Library'), segLocal([['owned', 'Owned'], ['wish', 'Wish list']], () => b.own, k => b.own = k),
     el('div', { class: 'pair mt' }, fld('Started', F.start), fld('Finished', F.end)),
     fld('Subject', F.subject), el('datalist', { id: 'subjects' }, [...new Set(S.books.map(x => x.subject).filter(Boolean))].map(s => el('option', { value: s }))),
-    el('div', { class: 'l sec' }, 'My rating'), rate, fld('Notes', F.notes), err,
+    el('div', { class: 'l sec' }, 'My rating'), rate, fld('Notes', F.notes),
+    isNew ? null : el('div', { class: 'chips2 mt' }, el('span', { class: 'l' }, 'Cover'), orig.cover ? el('button', { class: 'chip', onclick: () => { orig.cover = 0; save(); render(); } }, 'Remove cover') : null,
+      el('button', { class: 'chip', onclick: async () => { try { await lookupCover(orig); save(); render(); if (!orig.cover) alert('No cover found on Open Library.'); } catch { alert('Open Library could not be reached.'); } } }, orig.cover ? 'Look up again' : 'Find cover')), err,
     el('button', { class: 'btn dark', onclick: saveB }, 'SAVE BOOK'),
     isNew ? null : el('button', { class: 'ghost', onclick: () => { if (confirm('Delete "' + orig.title + '"?')) { S.books.splice(S.books.indexOf(orig), 1); save(); go('lib'); } } }, 'DELETE'));
 }
@@ -543,39 +826,72 @@ function libImportView() {
 }
 
 // ---------- Prayer ----------
-function yearChart(years, cur) {
-  const ys = Object.keys(years).sort(); if (!ys.length) return el('p', { class: 'l' }, 'No prayer time logged yet.');
-  const first = +ys[0], n = +cur - first + 1, max = Math.max(1, ...Object.values(years).map(v => v.d)), W = 340, H = 90, bw = Math.min(24, W / n - 4);
-  const s = sv('svg', { viewBox: '0 0 ' + W + ' ' + (H + 18), class: 'chart', role: 'img', 'aria-label': 'Days prayed per year' });
-  for (let i = 0; i < n; i++) {
-    const yy = String(first + i), d = years[yy]?.d || 0, h = Math.max(1, d / max * H), x = i * (W / n) + 2;
-    s.append(sv('rect', { x, y: H - h, width: bw, height: h, fill: yy === cur ? COL.or : COL.ol }));
-    const t = sv('text', { x: x + bw / 2, y: H + 14, 'text-anchor': 'middle', class: 'ringsm' }); t.textContent = "'" + yy.slice(2); s.append(t);
-  }
+function barChart(bars, label) { // bars: [{t, v, hi}]
+  if (!bars.some(b => b.v)) return el('p', { class: 'l' }, 'No prayer time logged yet.');
+  const n = bars.length, max = Math.max(1, ...bars.map(b => b.v)), W = 340, H = 90, cw = W / n, bw = Math.min(22, cw - 6);
+  const s = sv('svg', { viewBox: '0 0 ' + W + ' ' + (H + 30), class: 'chart', role: 'img', 'aria-label': label });
+  bars.forEach((b, i) => {
+    const h = b.v ? Math.max(2, b.v / max * H) : 1, x = i * cw + (cw - bw) / 2;
+    s.append(sv('rect', { x, y: H - h, width: bw, height: h, fill: b.hi ? COL.or : b.v ? COL.ol : COL.pl }));
+    const t = sv('text', { x: x + bw / 2, y: H + 14, 'text-anchor': 'middle', class: 'ringsm' }); t.textContent = b.t; s.append(t);
+    if (b.v) { const t2 = sv('text', { x: x + bw / 2, y: H + 27, 'text-anchor': 'middle', class: 'ringsm' }); t2.textContent = String(b.v); s.append(t2); }
+  });
   return s;
+}
+let prayChartMode = 'month';
+function minutePicker(onPick, logBtn) { // side-scrolling minutes: the centred value is large and bold, neighbours fade out
+  const IW = 40; if (prayPick > 60) prayPick = 60;
+  const vals = []; for (let v = 5; v <= 60; v += 5) vals.push(v);
+  const items = vals.map(v => el('button', { class: 'mitem', 'aria-label': v + ' minutes', onclick: () => strip.scrollTo({ left: vals.indexOf(v) * IW, behavior: 'smooth' }) }, String(v)));
+  const strip = el('div', { class: 'mstrip', role: 'listbox', 'aria-label': 'Minutes to log' }, el('span', { class: 'mpad' }), items, el('span', { class: 'mpad' }));
+  let cur = -1;
+  const sync = () => {
+    const i = Math.max(0, Math.min(vals.length - 1, Math.round(strip.scrollLeft / IW)));
+    items.forEach((b, j) => { const d = Math.abs(j - i); b.className = 'mitem ' + (d === 0 ? 'm0' : d === 1 ? 'm1' : 'm2'); b.setAttribute('aria-selected', d === 0 ? 'true' : 'false'); });
+    if (i !== cur) { if (cur !== -1) tick(); cur = i; prayPick = vals[i]; onPick(vals[i]); }
+  };
+  strip.addEventListener('scroll', sync, { passive: true });
+  requestAnimationFrame(() => { strip.scrollLeft = Math.max(0, vals.indexOf(prayPick)) * IW; sync(); });
+  return el('div', { class: 'mrow' }, el('div', { class: 'mwrap' }, strip, el('div', { class: 'mcap l' }, 'minutes')), logBtn);
 }
 function prayView() {
   const t = today(), y = String(new Date().getFullYear()); prayDate = prayDate || t;
   const mins = S.pray.log[prayDate] || 0;
   const setMin = v => { v = Math.max(0, Math.min(1440, v)); if (v) S.pray.log[prayDate] = v; else delete S.pray.log[prayDate]; save(); render(); };
-  const years = {}; for (const [k, v] of Object.entries(S.pray.log)) { const yy = k.slice(0, 4); (years[yy] ??= { d: 0, m: 0 }); years[yy].d++; years[yy].m += v; }
+  const years = {}; for (const [k, v] of Object.entries(S.pray.log)) { const yy = k.slice(0, 4); (years[yy] ??= { d: 0, m: 0 }); if (v > 0) years[yy].d++; years[yy].m += v; }
   const cur = years[y] || { d: 0, m: 0 }, ansY = S.pray.req.filter(r => r.ans && r.ans.startsWith(y)).length;
   const reqs = S.pray.req.filter(r => reqTab === 'all' || (reqTab === 'open' ? !r.ans : r.ans)).sort((a, b) => (b.ans || b.start) > (a.ans || a.start) ? 1 : -1);
   const dIn = el('input', { class: 'in', type: 'date', value: prayDate, max: t, 'aria-label': 'Day to log', onchange: e => { if (isD(e.target.value) && e.target.value <= t) { prayDate = e.target.value; render(); } } });
+  const logB = el('button', { class: 'logbox', 'aria-label': 'Log ' + prayPick + ' minutes' }, 'LOG'); logB.onclick = () => setMin(mins + prayPick);
+  // chart data
+  let bars;
+  if (prayChartMode === 'month') {
+    bars = []; const d = new Date(); d.setDate(1);
+    for (let i = 11; i >= 0; i--) {
+      const m = new Date(d.getFullYear(), d.getMonth() - i, 1), key = m.getFullYear() + '-' + pad(m.getMonth() + 1);
+      bars.push({ t: 'JFMAMJJASOND'[m.getMonth()], v: Object.entries(S.pray.log).filter(([k, v]) => k.startsWith(key) && v > 0).length, hi: i === 0 });
+    }
+  } else {
+    const ys = Object.keys(years).sort(), first = +(ys[0] || y); bars = [];
+    for (let yy = Math.max(first, +y - 9); yy <= +y; yy++) bars.push({ t: "'" + String(yy).slice(2), v: (years[yy] || { d: 0 }).d, hi: String(yy) === y });
+  }
   return el('div', {}, hdr('Prayer', 'Private · this device'), el('h1', {}, 'Prayer life'),
     el('div', { class: 'l' }, 'Log prayer time'),
-    el('div', { class: 'chips' }, [5, 10, 15, 20, 25, 30].map(v => el('button', { class: prayPick === v ? 'on' : '', 'aria-pressed': prayPick === v ? 'true' : 'false', onclick: () => { prayPick = v; render(); } }, v === 30 ? '30+' : String(v)))),
-    el('button', { class: 'btn', onclick: () => setMin(mins + prayPick) }, 'LOG ' + prayPick + ' MINUTES'),
+    minutePicker(v => logB.setAttribute('aria-label', 'Log ' + v + ' minutes'), logB),
     el('div', { class: 'row l mt' }, el('span', {}, (prayDate === t ? 'Today' : nice(prayDate)) + ': ' + mins + ' min logged'), mins ? linkBtn('UNDO 5', () => setMin(mins - 5)) : null),
     fld('Log a different day', dIn),
-    el('div', { class: 'tiles t3' }, tile('Days prayed', String(cur.d), 'dk'), tile('Minutes', num(cur.m)), tile('Answered', String(ansY))),
-    el('div', { class: 'l sec' }, 'Days prayed, year to year'), yearChart(years, y), el('div', { class: 'l' }, 'Orange = this year'),
-    el('div', { class: 'mt' }, seg([['open', 'Active'], ['ans', 'Answered'], ['all', 'All']], reqTab, k => { reqTab = k; render(); }, 'small')),
+    el('div', { class: 'row sec' }, el('span', { class: 'l' }, 'Requests'), linkBtn('+ NEW REQUEST', () => go('req', 'new'))),
+    chips('Show', [['open', 'Active'], ['ans', 'Answered'], ['all', 'All']], reqTab, k => { reqTab = k; render(); }),
     el('div', { class: 'full mt' }, reqs.length ? reqs.map(r => el('button', { class: 'req' + (r.ans ? ' ans' : ''), onclick: () => go('req', r.id) }, el('span', { class: 'h s18 blk2' }, r.text),
       r.ans ? [el('span', { class: 'l blk2' }, 'Answered ' + nice(r.ans)), r.notes ? el('span', { class: 'sm blk2' }, r.notes.slice(0, 140)) : null]
         : el('span', { class: 'sm blk2' }, [r.who ? 'For ' + r.who : '', 'Started ' + nice(r.start)].filter(Boolean).join(' · '))))
       : el('p', { class: 'l pad' }, reqTab === 'ans' ? 'None marked answered yet.' : 'No requests yet. Tap + to add one.')),
-    el('p', { class: 'l mt' }, 'Prayer entries stay on this device. Exported backup files are not encrypted. Keep them private.'), fab(() => go('req', 'new')));
+    el('div', { class: 'l sec' }, 'Stats · ' + y),
+    el('div', { class: 'tiles t3' }, tile('Days prayed', String(cur.d), 'dk'), tile('Minutes', num(cur.m)), tile('Answered', String(ansY))),
+    el('div', { class: 'row sec' }, el('span', { class: 'l' }, prayChartMode === 'month' ? 'Days prayed, month to month' : 'Days prayed, year to year'),
+      el('span', {}, chips('', [['month', 'Month'], ['year', 'Year']], prayChartMode, k => { prayChartMode = k; render(); }))),
+    barChart(bars, prayChartMode === 'month' ? 'Days prayed in each of the last 12 months' : 'Days prayed each year'),
+    fab(() => go('req', 'new')));
 }
 function reqView() {
   const isNew = arg === 'new', r = isNew ? { text: '', who: '', start: today(), ans: '', notes: '' } : S.pray.req.find(x => x.id === arg);
@@ -671,6 +987,10 @@ function setView() {
       el('p', { class: 'sm' }, 'Backups include your library and prayer list and are not encrypted.')),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Quiz difficulty'), seg([['easy', 'Easy'], ['hard', 'Hard']], S.qmode, k => { S.qmode = k; save(); render(); }),
       el('p', { class: 'sm mt' }, S.qmode === 'hard' ? 'Hard: answer in your head first, then reveal the choices.' : 'Easy: the four choices are shown with the question.')),
+    el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Memory test: words needed to pass'), seg([[60, '60%'], [75, '75%'], [90, '90%']], S.ui.pass, k => { S.ui.pass = k; save(); render(); })),
+    el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Pop quizzes on older verses'), seg([['off', 'Off'], ['some', 'Sometimes'], ['daily', 'Daily']], S.ui.popf, k => { S.ui.popf = k; save(); render(); }),
+      el('p', { class: 'sm mt' }, 'Shown when you open the app, at most once a day.')),
+    el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Click sound (wheel and pickers)'), seg([[true, 'On'], [false, 'Off']], S.ui.snd, k => { S.ui.snd = k; save(); render(); })),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Not built yet'), el('p', { class: 'sm' }, 'Daily reminder and the feedback form.')),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Credits'),
       el('p', { class: 'sm' }, 'Scripture: World English Bible and Berean Standard Bible, public domain, from eBible.org.'),
@@ -681,22 +1001,25 @@ function setView() {
 
 
 // ---------- Chapter quiz ----------
-// data/quiz.json is built by tools/build_quiz.py from human-written Bible Quizzers questions (WEB wording).
-let QZ, qz = null;
-async function loadQuiz() { if (QZ === undefined && (view === 'quiz' || view === 'mem')) { try { QZ = await jget('data/quiz.json'); if (!QZ || typeof QZ.chapters !== 'object') QZ = null; } catch { QZ = null; } } }
+// quiz questions are built by tools/build_quiz.py (Bible Quizzers, plus labeled AI-written ones), then merged per book by tools/build_books.py.
+let QZ, qz = null; const QB = {}; // QZ: question counts per chapter; QB: each book's questions, loaded only when needed
+async function loadQuiz() {
+  if (QZ === undefined && (view === 'quiz' || view === 'mem')) { try { QZ = await jget('data/quiz-index.json'); if (!QZ || typeof QZ.counts !== 'object') QZ = null; } catch { QZ = null; } }
+  if (view === 'quiz' && arg && BOOK[arg.b] && QB[arg.b] === undefined) { try { const d = await bookData(arg.b); QB[arg.b] = d && d.quiz && typeof d.quiz.chapters === 'object' ? d.quiz.chapters : null; } catch { QB[arg.b] = null; } }
+}
 const qOk = q => q && typeof q.q === 'string' && Array.isArray(q.c) && q.c.length >= 2 && q.c.length <= 6 && q.c.every(x => typeof x === 'string') && Number.isInteger(q.a) && q.a >= 0 && q.a < q.c.length;
 function quizPool(b, c) { // up to 10 questions from this chapter only; fewer if the chapter has fewer
-  if (!QZ) return [];
-  const a = (QZ.chapters[b + ' ' + c] || []).filter(qOk).map(q => ({ ...q, ch: c }));
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a.slice(0, 10);
+  if (!QB[b]) return [];
+  const mix = x => { for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
+  const all = (QB[b][b + ' ' + c] || []).filter(qOk).map(q => ({ ...q, ch: c }));
+  return mix(mix(all.filter(q => !q.ai)).concat(mix(all.filter(q => q.ai))).slice(0, 10)); // human-written first, AI-written only to fill up
 }
 function quizLine(p) {
   const k = p.b + ' ' + p.c, last = S.qlog[k];
-  if (!QZ) return el('p', { class: 'sm' }, 'Chapter quiz: waiting for the question file (data/quiz.json).');
-  const n = quizPool(p.b, p.c).length;
-  if (!n) return el('p', { class: 'sm' }, 'No quiz questions for ' + k + ' yet.');
-  return [el('p', { class: 'sm' }, last ? 'Last quiz: ' + last.r + ' / ' + last.n + ' on ' + nice(last.d) + '.' : n + '-question chapter quiz' + ' · ' + S.qmode.toUpperCase() + ' mode.'),
+  if (!QZ) return el('p', { class: 'sm' }, 'Chapter quiz: the question files are not on the site yet.');
+  const n = Math.min(10, QZ.counts[k] || 0), nai = (QZ.ai || {})[k] || 0;
+  if (!n) return el('p', { class: 'sm' }, 'No human-written quiz questions exist for ' + k + ' yet.');
+  return [el('p', { class: 'sm' }, last ? 'Last quiz: ' + last.r + ' / ' + last.n + ' on ' + nice(last.d) + '.' : n + '-question chapter quiz' + ' · ' + S.qmode.toUpperCase() + ' mode.' + (nai ? ' Includes AI-written questions.' : '')),
     el('button', { class: last ? 'ghost' : 'btn', onclick: () => { qz = null; go('quiz', { b: p.b, c: p.c }); } }, last ? 'RETAKE QUIZ' : 'TAKE CHAPTER QUIZ')];
 }
 function quizView() {
@@ -713,7 +1036,7 @@ function quizView() {
       el('button', { class: 'ghost', onclick: () => { qz = null; render(); } }, 'RETAKE'));
   }
   const q = Q.items[Q.i], hide = S.qmode === 'hard' && !Q.shown;
-  const w = el('div', {}, head2, el('div', { class: 'l o mt' }, 'Question ' + (Q.i + 1) + ' of ' + n),
+  const w = el('div', {}, head2, el('div', { class: 'row mt' }, el('span', { class: 'l o' }, 'Question ' + (Q.i + 1) + ' of ' + n), q.ai ? el('span', { class: 'aitag', title: 'This question was written by an AI tool and not checked by a person.' }, 'AI-written') : null),
     el('div', { class: 'qbar' }, el('i', { style: 'width:' + (Q.i / n * 100) + '%' })), el('div', { class: 'h s22 qq' }, q.q));
   if (hide) {
     w.append(el('div', { class: 'hidebox' }, 'Choices hidden'), el('p', { class: 'l' }, 'Hard mode: answer in your head first, then show the choices.'),
@@ -723,12 +1046,14 @@ function quizView() {
   w.append(el('div', { class: 'choices' }, q.c.map((t, i) => {
     let cls = 'choice';
     if (Q.checked) { if (i === q.a) cls += ' right'; else if (i === Q.pick) cls += ' wrong'; } else if (i === Q.pick) cls += ' on';
-    return el('button', { class: cls, disabled: Q.checked, 'aria-pressed': i === Q.pick ? 'true' : 'false', onclick: () => { Q.pick = i; render(); } }, el('span', { class: 'lt2' }, 'ABCDEF'[i]), el('span', {}, t));
+    return el('button', { class: cls, disabled: Q.checked, 'aria-pressed': i === Q.pick ? 'true' : 'false', onclick: () => { // tapping an answer checks it right away
+      if (Q.checked) return; Q.pick = i; Q.checked = true; const ok = i === q.a; if (ok) Q.right++; S.quiz.a++; S.quiz[ok ? 'r' : 'w']++; tick(); save(); render();
+    } }, el('span', { class: 'lt2' }, 'ABCDEF'[i]), el('span', {}, t));
   })));
-  if (Q.checked) w.append(el('p', { class: 'sm' }, Q.pick === q.a ? 'Right.' : 'The answer is ' + 'ABCDEF'[q.a] + '.', q.ref ? ' (' + q.ref + ')' : ''));
+  if (Q.checked) w.append(el('p', { class: 'verdict ' + (Q.pick === q.a ? 'ok' : 'no'), role: 'status' }, el('b', {}, Q.pick === q.a ? 'Right' : 'Wrong'), Q.pick === q.a ? '' : ' \u00b7 the answer is ' + 'ABCDEF'[q.a], q.ref ? ' \u00b7 ' + q.ref : ''));
   w.append(el('div', { class: 'stick' }, Q.checked
     ? el('button', { class: 'btn', onclick: () => { Q.i++; Q.pick = -1; Q.checked = false; Q.shown = false; if (Q.i >= n) { S.qlog[key] = { d: today(), r: Q.right, n }; save(); } render(); } }, Q.i + 1 >= n ? 'SEE SCORE' : 'NEXT QUESTION')
-    : el('button', { class: 'btn', disabled: Q.pick < 0, onclick: () => { Q.checked = true; const ok = Q.pick === q.a; if (ok) Q.right++; S.quiz.a++; S.quiz[ok ? 'r' : 'w']++; save(); render(); } }, 'CHECK ANSWER')));
+    : el('p', { class: 'l' }, 'Tap an answer.')));
   return w;
 }
 
@@ -739,6 +1064,8 @@ setInterval(() => {
   if (view === 'read') { S.rd[t] = (S.rd[t] || 0) + 1; window.tickRead && window.tickRead(); }
   if (S.secs[t] % 10 === 0) save();
 }, 1000);
+document.addEventListener('click', e => { if (libMenu && !e.target.closest('.ddwrap')) { libMenu = null; render(); } });
+window.addEventListener('scroll', () => { document.documentElement.classList.toggle('scrolled', window.scrollY > 8); if (window.railSync) window.railSync(); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
-jget('data/lists.json').then(d => { LISTS = Array.isArray(d.lists) ? d.lists.filter(l => l && typeof l.id === 'string' && Array.isArray(l.items)).map(l => ({ id: l.id, name: String(l.name), items: l.items.map(parse).filter(Boolean).map(fmt) })) : []; }).catch(() => { }).finally(render);
+jget('data/lists.json').then(d => { LISTS = Array.isArray(d.lists) ? d.lists.filter(l => l && typeof l.id === 'string' && Array.isArray(l.items)).map(l => ({ id: l.id, name: String(l.name), items: l.items.map(parse).filter(Boolean).map(fmt) })) : []; }).catch(() => { }).finally(() => render().then(() => setTimeout(maybePopQuiz, 900)));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
