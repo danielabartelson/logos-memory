@@ -2,7 +2,7 @@
 // Logos Memory v0.3. All progress is stored on this device only.
 // Safety: no user text is ever rendered as HTML (no innerHTML anywhere); everything is built with DOM nodes.
 
-const VERSION = '0.3';
+const VERSION = '0.3.1';
 const KEY = 'logos-memory-v1';          // same storage key as v0.1, so existing progress carries over
 const GOAL = 300;                        // 5 minutes, in seconds
 const TOTAL = 31102;                     // verse counter total (open decision: fixed vs. computed from the text)
@@ -510,7 +510,9 @@ function parseImport(t) {
   const lines = t.split(/\r?\n/).filter(l => l.trim()); if (!lines.length) return [];
   if (/(^|,)\s*"?title"?\s*(,|$)/i.test(lines[0])) {
     const rows = csvRows(t), hd = rows.shift().map(x => x.trim().toLowerCase()), ix = k => hd.indexOf(k), get = (r, k) => ix(k) >= 0 ? (r[ix(k)] || '').trim() : '';
-    return rows.map(r => ({ title: get(r, 'title'), author: get(r, 'author'), pages: int(get(r, 'pages'), 0, 50000), subject: get(r, 'subject') }));
+    const typ = r => { const v = (get(r, 'type') || get(r, 'category')).toLowerCase(); return v.startsWith('christ') ? 'christian' : v.startsWith('other') ? 'other' : undefined; };
+    const st = r => { const v = get(r, 'status').toLowerCase(); return v === 'read' ? 'read' : v === 'reading' ? 'reading' : v ? 'not' : undefined; };
+    return rows.map(r => ({ title: get(r, 'title'), author: get(r, 'author'), pages: int(get(r, 'pages'), 0, 50000), chapters: int(get(r, 'chapters'), 0, 2000), subject: get(r, 'subject'), notes: get(r, 'notes'), cat: typ(r), st: st(r) }));
   }
   return lines.map(l => {
     l = l.trim(); let m;
@@ -522,10 +524,10 @@ function parseImport(t) {
 }
 function libImportView() {
   let shelf = S.ui.lib, cat = 'other';
-  const ta = el('textarea', { class: 'in', rows: 8, value: importText, placeholder: 'One book per line:\nTitle — Author\nTitle by Author\n\nOr a CSV with a header row:\ntitle,author,pages,subject', oninput: e => { importText = e.target.value; upd(); } });
+  const ta = el('textarea', { class: 'in', rows: 8, value: importText, placeholder: 'One book per line:\nTitle — Author\nTitle by Author\n\nOr a CSV with a header row:\ntitle,author,type,subject,notes', oninput: e => { importText = e.target.value; upd(); } });
   const file = el('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', class: 'hide', onchange: async () => { const f = file.files[0]; if (!f) return; if (f.size > 2e6) return alert('That file is too large.'); importText = await f.text(); ta.value = importText; upd(); } });
   const info = el('p', { class: 'l' }), addBtn = el('button', { class: 'btn dark' }, 'ADD BOOKS');
-  const found = () => parseImport(ta.value).map(x => cleanBook({ ...x, own: shelf, cat })).filter(Boolean);
+  const found = () => parseImport(ta.value).map(x => cleanBook({ ...x, own: shelf, cat: x.cat || cat, st: x.st || 'not' })).filter(Boolean);
   const upd = () => { const n = found().length; info.textContent = n + ' book' + (n === 1 ? '' : 's') + ' found. Books already on that shelf are skipped.'; addBtn.disabled = !n; };
   addBtn.onclick = () => {
     const have = new Set(S.books.filter(b => b.own === shelf).map(b => (b.title + '|' + b.author).toLowerCase())); let n = 0;
@@ -536,7 +538,7 @@ function libImportView() {
   return el('div', {}, hdr('Import books', linkBtn('CANCEL', () => go('lib'))), el('h1', {}, 'Import'),
     el('p', { class: 'sm' }, 'Amazon wish lists cannot be exported. Copy the titles from the page and paste them here, or load a CSV file.'),
     el('div', { class: 'l sec' }, 'Add to'), segLocal([['owned', 'Owned'], ['wish', 'Wish list']], () => shelf, k => { shelf = k; upd(); }),
-    el('div', { class: 'l sec' }, 'Type for all'), segLocal([['christian', 'Christian'], ['other', 'Other']], () => cat, k => { cat = k; }),
+    el('div', { class: 'l sec' }, 'Type (used when the file has no type column)'), segLocal([['christian', 'Christian'], ['other', 'Other']], () => cat, k => { cat = k; }),
     el('div', { class: 'mt' }, ta), el('button', { class: 'ghost', onclick: () => file.click() }, 'LOAD CSV OR TEXT FILE'), file, info, addBtn);
 }
 
