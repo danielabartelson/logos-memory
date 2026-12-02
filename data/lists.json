@@ -1,5 +1,6 @@
 {
- "note": "Entries read from the user screenshots of the old app and checked against its verse counts.",
+ "version": 1,
+ "note": "Curated lists, references only. Learned in order.",
  "lists": [
   {
    "id": "attributes-of-god",
@@ -59,7 +60,7 @@
    ]
   },
   {
-   "id": "peace-and-anxiety",
+   "id": "peace-anxiety",
    "name": "Peace & Anxiety",
    "items": [
     "Joshua 1:9",
