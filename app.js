@@ -2,7 +2,7 @@
 // Logos Memory v0.3. All progress is stored on this device only.
 // Safety: no user text is ever rendered as HTML (no innerHTML anywhere); everything is built with DOM nodes.
 
-const VERSION = '0.4';
+const VERSION = '0.5';
 const KEY = 'logos-memory-v1';          // same storage key as v0.1, so existing progress carries over
 const GOAL = 300;                        // 5 minutes, in seconds
 const TOTAL = 31102;                     // verse counter total (open decision: fixed vs. computed from the text)
@@ -67,8 +67,8 @@ const fmt = p => p.b + ' ' + p.c + ':' + p.v1 + (p.v2 > p.v1 ? '-' + p.v2 : '');
 const def = () => ({
   v: 3, tr: 'web', list: 'christian-identity', cur: null,
   done: {}, rv: {}, rvc: { k: 0, h: 0 }, secs: {}, rd: {}, chRead: {}, fav: {}, mine: [], picks: {},
-  books: [], pray: { log: {}, req: [] }, quiz: { a: 0, r: 0, w: 0 }, qmode: 'easy', qlog: {}, pop: 0,
-  ui: { lib: 'owned', sort: 'az', view: 'detail', f: 'all', cov: 'dark', snd: true, pass: 75, popf: 'some' }
+  books: [], pray: { log: {}, req: [], ch: [] }, bk: '', bkLater: '', quiz: { a: 0, r: 0, w: 0 }, qmode: 'easy', qlog: {}, pop: 0,
+  ui: { lib: 'owned', sort: 'az', view: 'detail', f: 'all', cov: 'dark', snd: true, pass: 75, popf: 'some', fade: true }
 });
 const ent = (x, max = 40000) => x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(x).filter(([k]) => k !== '__proto__').slice(0, max) : [];
 const pick = (x, opts, d) => opts.includes(x) ? x : d;
@@ -81,7 +81,8 @@ function cleanBook(b) {
     own: pick(b.own, ['owned', 'wish'], 'owned'), st: pick(b.st, ['not', 'reading', 'read'], 'not'),
     start: isD(b.start) ? b.start : '', end: isD(b.end) ? b.end : '', rating: int(b.rating, 0, 10),
     cat: pick(b.cat, ['christian', 'other'], 'other'), pages: int(b.pages, 0, 50000), chapters: int(b.chapters, 0, 2000),
-    subject: str(b.subject, 60).trim(), notes: str(b.notes, 2000), added: isD(b.added) ? b.added : today(), pg: int(b.pg, 0, 50000), cover: int(b.cover, 0, 1e11)
+    subject: str(b.subject, 60).trim(), notes: str(b.notes, 2000), added: isD(b.added) ? b.added : today(), pg: int(b.pg, 0, 50000), cover: int(b.cover, 0, 1e11), ph: b.ph === 1 ? 1 : 0, pgL: b.pgL === 1 ? 1 : 0,
+    lent: str(b.lent, 60).trim(), lentOn: isD(b.lentOn) ? b.lentOn : ''
   };
 }
 function clean(r) {
@@ -104,11 +105,13 @@ function clean(r) {
       const text = q && str(q.text, 300).trim(); if (!text) continue;
       o.pray.req.push({ id: /^[0-9a-f]{12}$/.test(q.id) ? q.id : uid(), text, who: str(q.who, 120), start: isD(q.start) ? q.start : today(), ans: isD(q.ans) ? q.ans : '', notes: str(q.notes, 3000) });
     }
+    if (Array.isArray(r.pray.ch)) for (const h of r.pray.ch.slice(0, 500)) { const name = h && str(h.name, 120).trim(); if (name) o.pray.ch.push({ id: /^[0-9a-f]{12}$/.test(h.id) ? h.id : uid(), name, city: str(h.city, 120).trim(), pastor: str(h.pastor, 120).trim() }); }
   }
+  o.bk = isD(r.bk) ? r.bk : ''; o.bkLater = isD(r.bkLater) ? r.bkLater : '';
   o.qmode = pick(r.qmode, ['easy', 'hard'], 'easy'); o.pop = int(r.pop, 0, 1e14) ?? 0;
   for (const [k, v] of ent(r.qlog, 2000)) { const m = /^(.+) (\d+)$/.exec(k); if (m && BOOK[m[1]] && v && isD(v.d)) o.qlog[k] = { d: v.d, r: int(v.r, 0, 10) ?? 0, n: int(v.n, 1, 10) ?? 10 }; }
   if (r.quiz) o.quiz = { a: int(r.quiz.a, 0, 1e7) ?? 0, r: int(r.quiz.r, 0, 1e7) ?? 0, w: int(r.quiz.w, 0, 1e7) ?? 0 };
-  if (r.ui) o.ui = { lib: pick(r.ui.lib, ['owned', 'wish'], 'owned'), sort: pick(r.ui.sort, ['az', 'author', 'subject', 'date'], 'az'), view: pick(r.ui.view, ['covers', 'titles', 'detail'], 'detail'), f: pick(r.ui.f, ['all', 'reading', 'read'], 'all'), cov: pick(r.ui.cov, ['light', 'dark'], 'dark'), snd: r.ui.snd !== false, pass: pick(r.ui.pass, [60, 75, 90], 75), popf: pick(r.ui.popf, ['off', 'some', 'daily'], 'some') };
+  if (r.ui) o.ui = { lib: pick(r.ui.lib, ['owned', 'wish'], 'owned'), sort: pick(r.ui.sort, ['az', 'author', 'subject', 'date'], 'az'), view: pick(r.ui.view, ['covers', 'titles', 'detail'], 'detail'), f: pick(r.ui.f, ['all', 'reading', 'read', 'lent'], 'all'), cov: pick(r.ui.cov, ['light', 'dark'], 'dark'), snd: r.ui.snd !== false, pass: pick(r.ui.pass, [60, 75, 90], 75), popf: pick(r.ui.popf, ['off', 'some', 'daily'], 'some'), fade: r.ui.fade !== false };
   const c = r.cur, p = c && parse(c.ref);
   if (p && isD(c.start)) o.cur = { ref: fmt(p), start: c.start, len: Math.min(9, Math.max(3, +c.len || 3)), rev: isD(c.rev) ? c.rev : '', list: str(c.list, 60) };
   return o;
@@ -187,11 +190,11 @@ function icon(name, size = 22) {
   const P = {
     mem: ['M6 3h9l3 3v15H6z', 'M9 10h6', 'M9 13h6', 'M9 16h4'],
     lib: ['M6 4h12v16H6z', 'M6 16h12'],
-    pray: ['M12 4c2 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z'],
+    pray: ['M12 17a4 4 0 0 0 4-4c0-4-2-6-4-9', 'M12 17a4 4 0 0 1-4-4c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8'], // two halves drawn from the base up, like a flame catching
     cal: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
     stats: ['M6 20v-8', 'M12 20V5', 'M18 20v-5'],
     heart: ['M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'],
-    back: ['M15 5l-7 7 7 7'], up: ['M12 19V5', 'M6 11l6-6 6 6'], plus: ['M12 5v14', 'M5 12h14']
+    back: ['M15 5l-7 7 7 7'], spk: ['M4 9.5h3.5L12 6v12l-4.5-3.5H4z', 'M15.5 9.5a3.5 3.5 0 0 1 0 5', 'M18 7a7 7 0 0 1 0 10'], up: ['M12 19V5', 'M6 11l6-6 6 6'], plus: ['M12 5v14', 'M5 12h14']
   }[name] || [];
   for (const d of P) s.append(sv('path', { d, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
   if (name === 'dots') for (const x of [6, 12, 18]) for (const y of [6, 12, 18]) s.append(sv('circle', { cx: x, cy: y, r: 1.4, fill: 'currentColor', stroke: 'none' }));
@@ -209,16 +212,24 @@ function heartBtn(ref) {
 }
 
 // ---------- charts ----------
-const DIAL = { R1: 16, len: c => 22 + 10.3 * Math.sqrt(c), step: Math.PI * 2 / 66 };
+// 68 places round the circle for 66 books: one empty between Malachi and Matthew (the 400 silent years),
+// and one between Revelation and Genesis, the end and the beginning
+const DIAL = { R1: 16, len: c => 22 + 10.3 * Math.sqrt(c), step: Math.PI * 2 / 68, at: i => (i + (i >= 39 ? 1 : 0)) * Math.PI * 2 / 68 };
+const bookAtAngle = a => { // angle (0 = Genesis at 3:00, clockwise) to the nearest book, skipping both gaps
+  let x = (a / DIAL.step) % 68; if (x < 0) x += 68; let s = Math.round(x) % 68;
+  if (s === 39) s = x < 39 ? 38 : 40;
+  if (s === 67) return x < 67 ? 65 : 0;
+  return s > 39 ? s - 1 : s;
+};
 function armSeg(i, c, col, G = DIAL) { // one chapter of one book's arm, in a 340 x 340 box; Genesis points right (3 o'clock), books run clockwise
-  const b = BOOKS[i], a = i * DIAL.step, L = G.len(b.c), seg = L / b.c, gap = seg >= 2.5 ? (G.gap || 0.7) : 0;
+  const b = BOOKS[i], a = DIAL.at(i), L = G.len(b.c), seg = L / b.c, gap = seg >= 2.5 ? (G.gap || 0.7) : 0;
   const r0 = G.R1 + (c - 1) * seg, r1 = G.R1 + c * seg - gap, f = v => Math.round(v * 100) / 100;
   return sv('line', { x1: f(170 + r0 * Math.cos(a)), y1: f(170 + r0 * Math.sin(a)), x2: f(170 + r1 * Math.cos(a)), y2: f(170 + r1 * Math.sin(a)), stroke: col });
 }
 function dialArms(m, g, cols = [COL.pl, COL.ol, COL.or], G = DIAL) { BOOKS.forEach(b => { for (let c = 1; c <= b.c; c++) g.append(armSeg(b.i, c, cols[chState(m, b.n, c)], G)); }); return g; }
 // the zoomed wheel: every chapter the same length; books of 10 chapters or fewer get double-length chapters; books over 30 are capped at 30 lengths;
 const ZDIAL = { R1: 16, U: 5, gap: 1.2, len: c => (c === 1 ? 6 : c <= 10 ? 2 * c : Math.min(c, 30)) * 5 }; // a 1-chapter book is as long as 3 of Ruth's chapters
-let homeRot = 0; // the home dial's spin, kept while the app is open
+let homeRot = 0, dialGrown = 0; // the home dial's spin, kept while the app is open
 function zoomTo(svg, book, a) { // the dial flies left, grows and turns the chosen book to 3 o'clock, then the big wheel takes over
   const rr = svg.getBoundingClientRect(), W = Math.min(window.innerWidth, 430);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !rr.width) return go('wheel', a);
@@ -226,10 +237,10 @@ function zoomTo(svg, book, a) { // the dial flies left, grows and turns the chos
   Object.assign(fly.style, { left: rr.left + 'px', top: rr.top + 'px', width: rr.width + 'px', height: rr.height + 'px' });
   document.body.append(fly); document.documentElement.classList.add('zooming'); tick();
   const sc = ((W - 28) / (ZDIAL.R1 + ZDIAL.len(50))) / (rr.width / 226.6), cy = window.innerHeight * 0.45;
-  let turn = -book * DIAL.step - homeRot; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); // shortest way round
+  let turn = -DIAL.at(book) - homeRot; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); // shortest way round
   const dx = (window.innerWidth - W) / 2 - (rr.left + rr.width / 2), dy = cy - (rr.top + rr.height / 2);
   requestAnimationFrame(() => requestAnimationFrame(() => { fly.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sc + ') rotate(' + turn + 'rad)'; fly.style.opacity = '.35'; }));
-  setTimeout(() => { document.documentElement.classList.remove('zooming'); go('wheel', a); fly.style.transition = 'opacity .2s'; fly.style.opacity = '0'; setTimeout(() => fly.remove(), 220); }, 480);
+  setTimeout(() => { document.documentElement.classList.remove('zooming'); go('wheel', a); fly.style.transition = 'opacity .2s'; fly.style.opacity = '0'; setTimeout(() => fly.remove(), 220); }, 2000);
 }
 function bookCircle(m) {
   const s = sv('svg', { viewBox: '56.7 56.7 226.6 226.6', class: 'chart dial', 'aria-hidden': 'true' }); // cropped: the dial shows 50% larger
@@ -237,19 +248,40 @@ function bookCircle(m) {
   const p = S.cur && parse(S.cur.ref);
   if (p) { const cs = armSeg(BOOK[p.b].i, p.c, '#DEC854'); cs.setAttribute('class', 'curch'); g.append(cs); } // the chapter being memorized now
   s.append(g);
+  if (dialGrown === 0) dialGrown = performance.now(); // first time the Memorize page shows: the lines grow out from the middle, full size, over 2 seconds
+  if (performance.now() - dialGrown < 2000) { // (a re-draw during those 2 seconds picks the growth up where it was)
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const cp = sv('clipPath', { id: 'dialgrow' }), c = sv('circle', { cx: 170, cy: 170, r: 0 }); cp.append(c); s.prepend(cp); g.setAttribute('clip-path', 'url(#dialgrow)');
+      const t0 = dialGrown, ease = t => 1 - Math.pow(1 - t, 3); // quick start, gentle finish
+      const step = now => { const t = Math.min(1, (now - t0) / 2000); c.setAttribute('r', (8 + 112 * ease(t)).toFixed(2)); if (t < 1 && s.isConnected) requestAnimationFrame(step); else { g.removeAttribute('clip-path'); cp.remove(); } };
+      requestAnimationFrame(step);
+    }
+  }
   const turn = () => g.setAttribute('transform', 'rotate(' + (homeRot * 180 / Math.PI) + ' 170 170)'); turn();
   const box = el('div', { class: 'chartbtn', role: 'button', tabindex: '0', 'aria-label': 'Book dial. Drag to spin; tap a book to open the big wheel.' }, s);
-  let start = null, lastA = 0, spun = false, lastBook = null;
+  let start = null, lastA = 0, spun = false, lastBook = null, vel = 0, lastT = 0, coast = 0;
+  const stopCoast = () => { cancelAnimationFrame(coast); coast = 0; };
+  const glide = () => { // after a flick the dial keeps turning, slowing down, clicking at each book
+    let t0 = performance.now();
+    const step = now => {
+      const dt = Math.min(48, now - t0); t0 = now;
+      homeRot += vel * dt; vel *= Math.pow(0.94, dt / 16); turn();
+      const nb = bookAtAngle(-homeRot); if (nb !== lastBook) { lastBook = nb; tick(); }
+      coast = Math.abs(vel) > 0.00015 && box.isConnected ? requestAnimationFrame(step) : 0;
+    };
+    coast = requestAnimationFrame(step);
+  };
   const ang = e => { const r = s.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
-  const bookAt = e => { let a = ang(e) - homeRot; a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2); return Math.round(a / DIAL.step) % 66; };
-  box.addEventListener('pointerdown', e => { start = [e.clientX, e.clientY]; lastA = ang(e); spun = false; lastBook = Math.round(homeRot / DIAL.step); try { box.setPointerCapture(e.pointerId); } catch { } });
+  const bookAt = e => { let a = ang(e) - homeRot; a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2); return bookAtAngle(a); };
+  box.addEventListener('pointerdown', e => { const wasCoasting = !!coast; stopCoast(); vel = 0; lastT = performance.now(); start = [e.clientX, e.clientY]; lastA = ang(e); spun = wasCoasting; /* a touch that stops the spin is not a tap */ lastBook = bookAtAngle(-homeRot); try { box.setPointerCapture(e.pointerId); } catch { } });
   box.addEventListener('pointermove', e => {
     if (!start) return;
     if (!spun && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8) return;
     spun = true; const a = ang(e); let d = a - lastA; if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; lastA = a;
-    homeRot += d; turn(); const nb = Math.round(homeRot / DIAL.step); if (nb !== lastBook) { lastBook = nb; tick(); }
+    const now = performance.now(), dt = Math.max(1, now - lastT); lastT = now; vel = 0.6 * vel + 0.4 * (d / dt); // radians per ms, smoothed
+    homeRot += d; turn(); const nb = bookAtAngle(-homeRot); if (nb !== lastBook) { lastBook = nb; tick(); }
   });
-  box.addEventListener('pointerup', e => { if (start && !spun) zoomTo(s, bookAt(e), { book: bookAt(e), ch: 1, from: view }); start = null; });
+  box.addEventListener('pointerup', e => { if (start && spun && performance.now() - lastT < 80 && Math.abs(vel) > 0.0006) glide(); if (start && !spun) zoomTo(s, bookAt(e), { book: bookAt(e), ch: 1, from: view }); start = null; });
   box.addEventListener('pointercancel', () => { start = null; });
   box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoomTo(s, p ? BOOK[p.b].i : 0, { book: p ? BOOK[p.b].i : 0, ch: p ? p.c : 1, from: view }); } });
   return box;
@@ -274,17 +306,32 @@ function tick() {
   } catch { }
 }
 function wheelView() {
-  const m = mem(), A = arg || (arg = { book: 0, ch: 1, from: 'mem' });
-  let book = Number.isInteger(A.book) ? A.book : 0, ch = A.ch || 1, rot = -book * DIAL.step, k = 2, cy = 300, W = 390, lastA = 0, drag = false, pan = 0, frac = 0;
+  const A = arg || (arg = { book: 0, ch: 1, from: 'mem' });
+  return el('div', {}, hdr('The books', linkBtn('BACK', () => go(A.from || 'mem'))), wheelStage(A, ['wheel', A]));
+}
+let wheelGrown = 0, memWheel = null; // the Memorize page's wheel remembers where you left it
+function wheelStage(A, back, embed) {
+  const m = mem();
+  let book = Number.isInteger(A.book) ? A.book : 0, ch = A.ch || 1, rot = -DIAL.at(book), k = 2, cy = 300, W = 390, lastA = 0, drag = false, pan = 0, frac = 0;
   const TICK = 14, GEN = ZDIAL.R1 + ZDIAL.len(50); // Genesis' outer end, in dial units
   const svg = sv('svg', { viewBox: '0 0 340 340', class: 'wsvg', 'aria-hidden': 'true' });
-  svg.append(dialArms(m, sv('g', { class: 'wbase' }), undefined, ZDIAL));
-  const hot = sv('g', {}), pick = sv('g', {}); svg.append(hot, pick);
+  const all = sv('g', {}); svg.append(all);
+  all.append(dialArms(m, sv('g', { class: 'wbase' }), undefined, ZDIAL));
+  const hot = sv('g', {}), pick = sv('g', {}); all.append(hot, pick);
+  if (embed) { // when the app opens, the lines grow out from the middle over 3 seconds, slowing at the end
+    if (wheelGrown === 0) wheelGrown = performance.now();
+    if (performance.now() - wheelGrown < 3000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const cp = sv('clipPath', { id: 'wgrow' }), c = sv('circle', { cx: 170, cy: 170, r: 0 }); cp.append(c); svg.prepend(cp); all.setAttribute('clip-path', 'url(#wgrow)');
+      const ease = t => 1 - Math.pow(1 - t, 3);
+      const step = now => { const t = Math.min(1, (now - wheelGrown) / 3000); c.setAttribute('r', (6 + 166 * ease(t)).toFixed(2)); if (t < 1 && svg.isConnected) requestAnimationFrame(step); else if (t >= 1) { all.removeAttribute('clip-path'); cp.remove(); } };
+      requestAnimationFrame(step);
+    }
+  }
   const name = el('div', { class: 'wname' }), chap = el('div', { class: 'wch' }), stat = el('div', { class: 'l' });
-  const readL = el('button', { class: 'link wread', onclick: () => go('chap', { b: BOOKS[book].n, c: ch, back: ['wheel', { book, ch, from: A.from }] }) }, 'READ CHAPTER →');
+  const readL = el('button', { class: 'link wread', onclick: () => go('chap', { b: BOOKS[book].n, c: ch, back: embed ? ['mem', null] : ['wheel', { book, ch, from: A.from }] }) }, 'READ CHAPTER →');
   const info = el('div', { class: 'winfo', 'aria-live': 'polite' }, name, chap, stat, readL);
   const mark = el('div', { class: 'wmark' });
-  const stage = el('div', { class: 'wstage' }, svg, mark, info, el('div', { class: 'l whint' }, 'Spin to change book · slide out along it for chapter'));
+  const stage = el('div', { class: 'wstage' + (embed ? ' wemb' : '') }, svg, mark, info, el('div', { class: 'l whint' }, 'Spin to change book · slide out along it for chapter'));
   const vis = () => W - 2 * TICK; // where Genesis ends: one tick-width short of the orange tick
   const paint = () => {
     const b = BOOKS[book]; A.book = book; A.ch = ch = Math.min(ch, b.c);
@@ -317,22 +364,22 @@ function wheelView() {
     if (!drag) return; const [x, y] = at(e), a = Math.atan2(y - cy, x); let da = a - lastA;
     if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
     lastA = a; rot += da;
-    const b2 = ((Math.round(-rot / DIAL.step) % 66) + 66) % 66; let changed = false;
+    const b2 = bookAtAngle(-rot); let changed = false;
     if (b2 !== book) { book = b2; changed = true; }
     const c2 = pickCh(x, y); if (c2 !== ch) { ch = c2; changed = true; }
     if (changed) tick(); paint();
   });
-  const end = () => { if (!drag) return; drag = false; rot = -Math.round(-rot / DIAL.step) * DIAL.step; svg.classList.add('snap'); place(); };
+  const end = () => { if (!drag) return; drag = false; { const bb = bookAtAngle(-rot), tgt = DIAL.at(bb); rot = -(tgt + Math.round((-rot - tgt) / (Math.PI * 2)) * Math.PI * 2); } svg.classList.add('snap'); place(); };
   stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
   frac = BOOKS[book].c > 1 ? (ch - 0.5) / BOOKS[book].c : 0;
   requestAnimationFrame(layout); setTimeout(layout, 60);
   window.onresize = layout;
-  return el('div', {}, hdr('The books', linkBtn('BACK', () => go(A.from || 'mem'))), stage);
+  return stage;
 }
 
 function chapterRing(m) {
   const s = sv('svg', { viewBox: '0 0 340 340', class: 'chart ring', role: 'img', 'aria-label': 'Chapters circle: 1,189 chapters in Bible order. Touch a book to see its chapters read.' });
-  const R = 128, GAPU = 2, unit = 2 * Math.PI / (CHAPTERS + 66 * GAPU);
+  const R = 128, GAPU = 2, SILENT = 16, unit = 2 * Math.PI / (CHAPTERS + 66 * GAPU + 2 * SILENT); // and the same space again between Revelation and Genesis // SILENT: the 400 years between Malachi and Matthew
   const pt = (a, r = R) => (170 + r * Math.cos(a - Math.PI / 2)).toFixed(2) + ' ' + (170 + r * Math.sin(a - Math.PI / 2)).toFixed(2);
   const arc = (a1, a2, col, w = 22, r = R) => sv('path', { d: 'M' + pt(a1, r) + ' A' + r + ' ' + r + ' 0 ' + (a2 - a1 > Math.PI ? 1 : 0) + ' 1 ' + pt(a2, r), stroke: col, 'stroke-width': w, fill: 'none' });
   let pos = 0, read = 0, memd = 0; const span = [];
@@ -344,7 +391,7 @@ function chapterRing(m) {
       if (c > 1 && k !== st) { s.append(arc((pos + from) * unit, (pos + c - 1) * unit, stateCol(st))); st = k; from = c - 1; }
     }
     span.push({ b, a1: (pos - GAPU / 2) * unit, a2: (pos + b.c + GAPU / 2) * unit, s1: pos * unit, s2: (pos + b.c) * unit, r: br });
-    pos += b.c + GAPU;
+    pos += b.c + GAPU + (b.n === 'Malachi' ? SILENT : 0);
   }
   const hl = sv('g', {}); s.append(hl);
   const tx = (y, t, cls) => { const n = sv('text', { x: 170, y, 'text-anchor': 'middle', class: cls }); n.textContent = t; s.append(n); return n; };
@@ -373,7 +420,7 @@ const legend = () => el('div', { class: 'legend' }, [['or', 'Memorized'], ['ol',
 let lastView = null;
 const TABS = [['mem', 'Memorize'], ['lib', 'Library'], ['pray', 'Prayer'], ['cal', 'Calendar'], ['stats', 'Stats']];
 const TAB_OF = { test: 'mem', wheel: 'mem', quiz: 'mem', mem: 'mem', read: 'mem', review: 'mem', favs: 'mem', lists: 'mem', set: 'mem', books: 'stats', book: 'stats', chap: 'stats', lib: 'lib', libEdit: 'lib', libImport: 'lib', pray: 'pray', req: 'pray', cal: 'cal', stats: 'stats' };
-function go(v, a = null) { if (v !== 'test') testRes = null; view = v; arg = a; menu = false; revShown = false; addOpen = false; render(); window.scrollTo(0, 0); }
+function go(v, a = null) { if (v === 'mem' && view !== 'mem') { wheelGrown = 0; introAt = 0; introFull = false; } /* the Memorize page plays its opening every time you come to it */ if (v !== 'test') testRes = null; view = v; arg = a; menu = false; revShown = false; addOpen = false; render(); window.scrollTo(0, 0); }
 const hdr = (left, right) => el('div', { class: 'top' }, el('span', {}, left), right == null ? null : typeof right === 'string' ? el('span', {}, right) : right);
 const linkBtn = (t, fn) => el('button', { class: 'link', onclick: fn }, t);
 const seg = (opts, cur, fn, cls = '') => el('div', { class: 'sw ' + cls }, opts.map(([k, n]) => el('button', { class: cur === k ? 'on' : '', 'aria-pressed': cur === k ? 'true' : 'false', onclick: () => fn(k) }, n)));
@@ -387,6 +434,7 @@ const fab = fn => el('button', { class: 'fab', 'aria-label': 'Add', onclick: fn 
 const fld = (label, input) => el('label', { class: 'fld' }, el('span', { class: 'l' }, label), input);
 
 async function render() {
+  imgGen++;
   await loadTx(); await loadQuiz();
   const V = { test: testView, wheel: wheelView, quiz: quizView, mem: memView, read: readView, review: reviewView, books: booksView, book: bookView, chap: chapView, lib: libView, libEdit: libEditView, libImport: libImportView, pray: prayView, req: reqView, cal: calView, stats: statsView, set: setView, lists: listsView, favs: favView }[view] || memView;
   const a = $('#app'); window.tickRead = null; window.onresize = null; window.railSync = null;
@@ -400,17 +448,92 @@ async function render() {
       [['set', 'Settings', 'Translation, lists, backup'], ['lists', 'Memory list', L ? L.name : 'None'], ['favs', 'Favorites', Object.keys(S.fav).length + ' saved'], ['review', 'Review', due + ' due']]
         .map(([k, n, meta]) => el('button', { role: 'menuitem', class: 'mrow', onclick: () => go(k) }, el('span', { class: 'h s22' }, n), el('span', { class: 'l' }, meta)))));
   }
-  a.append(el('nav', {}, TABS.map(([k, n]) => el('button', { class: TAB_OF[view] === k ? 'on' : '', 'aria-current': TAB_OF[view] === k ? 'page' : null, onclick: () => go(k) }, icon(k), el('span', {}, n)))));
+  const nav = el('nav', {}, TABS.map(([k, n]) => el('button', { class: TAB_OF[view] === k ? 'on' : '', 'aria-current': TAB_OF[view] === k ? 'page' : null, onclick: () => go(k) }, icon(k), el('span', {}, n))));
+  a.append(nav);
+  if (lastTab && lastTab !== TAB_OF[view] && !matchMedia('(prefers-reduced-motion: reduce)').matches) // switching tabs: the chosen tab's icon draws itself
+    nav.querySelectorAll('button.on svg path').forEach(p => { p.setAttribute('pathLength', '1'); p.style.strokeDasharray = '1'; p.style.animation = 'draw .9s ease-out backwards'; });
+  if (lastTab && lastTab !== 'pray' && TAB_OF[view] === 'pray') { const f = nav.querySelector('button.on svg'); if (f) f.classList.add('flicker'); } // the flame flickers once it has caught
+  lastTab = TAB_OF[view];
 }
 
+// ---------- listen, fading words, backup ----------
+function speakBtn(text) { // the phone reads the verse aloud with its own built-in voice
+  if (!('speechSynthesis' in window) || !text) return null;
+  return el('button', { class: 'iconbtn spk', 'aria-label': 'Listen to the verse', onclick: e => {
+    const ss = window.speechSynthesis; if (ss.speaking) { ss.cancel(); return; }
+    const u2 = new SpeechSynthesisUtterance(text); u2.lang = 'en-US'; u2.rate = 0.92; ss.speak(u2);
+  } }, icon('spk', 20));
+}
+let fadeShow = false;
+function fadedVerse(ref, text, frac) { // hide a steady share of the words; tap to see them all
+  const words = text.split(/(\s+)/), idx = [];
+  words.forEach((w, i) => { if (w.trim()) idx.push(i); });
+  const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+  const hide = new Set(idx.slice().sort((a, b) => hash(ref + a) - hash(ref + b)).slice(0, Math.round(idx.length * frac)));
+  const box = el('div', { class: 'v fade' + (fadeShow ? ' show' : ''), role: 'button', tabindex: '0', 'aria-label': 'Verse with some words hidden. Tap to show all words.', onclick: () => { fadeShow = !fadeShow; box.classList.toggle('show', fadeShow); } },
+    words.map((w, i) => hide.has(i) ? el('span', { class: 'fw' }, w) : w));
+  return box;
+}
+function exportBackup() {
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ ...S, photos: PH })], { type: 'application/json' })), download: 'logos-memory-backup-' + today() + '.json' });
+  document.body.append(a); a.click(); a.remove(); S.bk = today(); save();
+}
+function backupNudge() { // about once a month, a reminder that everything lives only on this phone
+  const t = today(), has = S.books.length || Object.keys(S.pray.log).length || Object.keys(S.done).length;
+  if (!has || (S.bk && diff(t, S.bk) < 30) || (S.bkLater && S.bkLater > t)) return null;
+  return el('div', { class: 'nudge' }, el('div', { class: 'l' }, 'Back up your data'),
+    el('p', { class: 'sm' }, (S.bk ? 'Last backup ' + diff(t, S.bk) + ' days ago. ' : 'No backup yet. ') + 'Everything is saved only on this phone. Save a backup file to Files or iCloud.'),
+    el('div', { class: 'pair' }, el('button', { class: 'btn', onclick: () => { exportBackup(); render(); } }, 'BACK UP NOW'), el('button', { class: 'ghost', onclick: () => { S.bkLater = addDays(t, 7); save(); render(); } }, 'LATER')));
+}
 // ---------- Memorize ----------
+let lastTab = '', introAt = 0, introFull = true; // full = first open: the tab icons and menu dots animate too
+function typeIn(n, start) { // one text node, letter by letter, 9 ms a letter
+  const full = n.nodeValue, t0 = performance.now(); n.nodeValue = '';
+  const step = now => { const k = Math.max(0, Math.floor((now - t0 - start) / 9)); n.nodeValue = full.slice(0, k); if (k < full.length && n.isConnected) requestAnimationFrame(step); else n.nodeValue = full; };
+  requestAnimationFrame(step);
+}
+function intro(w) { // first open: the boxes below the wheel rise in, and every word types itself out, quickly
+  if (!w.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  [...w.children].forEach((ch, i) => {
+    if (ch.classList.contains('wstage')) return;
+    const delay = 250 + i * 140; ch.style.animation = 'rise .5s ease-out ' + delay + 'ms backwards';
+    const tw = document.createTreeWalker(ch, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('svg,.cnt') ? NodeFilter.FILTER_REJECT : n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+    const nodes = []; while (tw.nextNode()) nodes.push(tw.currentNode);
+    let at = delay;
+    for (const n of nodes) { typeIn(n, at); at += Math.min(400, n.nodeValue.length * 9); }
+  });
+  // verses memorized counts up from 0
+  const vc = w.querySelector('.cnt .o'), goal = mem().v;
+  if (vc && goal > 0) {
+    const t0 = performance.now(), f = v => { const s = String(Math.min(v, 99999)).padStart(5, '0'); return s.slice(0, 2) + ',' + s.slice(2); };
+    vc.textContent = f(0);
+    const step = now => { const t = Math.min(1, Math.max(0, (now - t0 - 300) / 1400)); vc.textContent = f(Math.round(goal * (1 - Math.pow(1 - t, 3)))); if (t < 1 && vc.isConnected) requestAnimationFrame(step); else vc.textContent = f(goal); };
+    requestAnimationFrame(step);
+  }
+  if (!introFull) { w.querySelectorAll('.winfo > div').forEach((d, i) => { d.style.animation = 'fadein .6s ease-out ' + (900 + i * 120) + 'ms backwards'; }); return; }
+  // the tab bar: icons draw themselves, labels type in
+  const nav = document.querySelector('#app > nav');
+  if (nav) [...nav.children].forEach((btn, i) => {
+    const d0 = 200 + i * 120;
+    btn.querySelectorAll('svg path').forEach(p => { p.setAttribute('pathLength', '1'); p.style.strokeDasharray = '1'; p.style.animation = 'draw 1.1s ease-out ' + d0 + 'ms backwards'; });
+    const sp = btn.querySelector('span'); if (sp && sp.firstChild) typeIn(sp.firstChild, d0 + 300);
+  });
+  // the 9-dot menu: each dot grows to full size
+  document.querySelectorAll('#app > .menu svg circle').forEach((c, i) => { c.style.animation = 'dotin .45s cubic-bezier(.3,1.4,.5,1) ' + (150 + i * 45) + 'ms backwards'; });
+  // the wheel's own name and chapter type in too
+  w.querySelectorAll('.winfo > div').forEach((d, i) => { d.style.animation = 'fadein .6s ease-out ' + (900 + i * 120) + 'ms backwards'; });
+}
 function counter(m) {
   const n = String(Math.min(m.v, 99999)).padStart(5, '0');
   return el('div', { class: 'cnt', 'aria-label': m.v + ' of ' + num(TOTAL) + ' verses memorized' }, el('span', { class: 'o' }, n.slice(0, 2) + ',' + n.slice(2)), el('span', { class: 'm' }, ' / ' + num(TOTAL)));
 }
 function memView() {
   const m = mem(), c = S.cur, t = today(), p = c && parse(c.ref), L = getList(S.list), box = el('div', { class: 'card' }), due = dueReviews();
-  const w = el('div', {}, hdr('Logos Memory', S.tr.toUpperCase()), el('div', { class: 'l mt' }, 'Verses memorized'), counter(m), bookCircle(m), legend(), box);
+  const w = el('div', {}, hdr('Logos Memory', S.tr.toUpperCase()), el('div', { class: 'l mt' }, 'Verses memorized'), counter(m), (() => {
+    if (!memWheel) { const q = S.cur && parse(S.cur.ref); memWheel = { book: q ? BOOK[q.b].i : 0, ch: q ? q.c : 1, from: 'mem' }; }
+    return wheelStage(memWheel, null, true);
+  })(), legend(), box);
+  if (!introAt || performance.now() - introAt < 600) { if (!introAt) introAt = performance.now(); requestAnimationFrame(() => intro(w)); }
   if (!c || !p) {
     const nx = nextFor(L, m);
     box.append(el('div', { class: 'l' }, L ? L.name : 'No list chosen'), el('div', { class: 'h' }, nx ? (L.kind ? 'Next verse: random pick' : nx) : L && L.kind && !TX[S.tr] ? 'Bible text not loaded' : L ? 'List complete' : 'Choose a list'));
@@ -419,8 +542,13 @@ function memView() {
     else box.append(el('button', { class: 'btn', onclick: () => go('lists') }, 'CHOOSE A LIST'));
   } else {
     const d = diff(t, c.start) + 1, fin = d > c.len, span = p.v2 - p.v1 + 1;
-    box.append(el('div', { class: 'row' }, el('div', { class: 'l' }, fin ? 'Cycle finished' : 'Today · Day ' + d + ' of ' + c.len), heartBtn(c.ref)), el('div', { class: 'h' }, c.ref));
-    if (c.rev === t) box.append(el('div', { class: 'v' }, refText(p) || 'Text file missing. See README.'));
+    const vt = c.rev === t ? refText(p) : '';
+    box.append(el('div', { class: 'row' }, el('div', { class: 'l' }, fin ? 'Cycle finished' : 'Today · Day ' + d + ' of ' + c.len), el('span', { class: 'row gap0' }, vt ? speakBtn(vt) : null, heartBtn(c.ref))), el('div', { class: 'h' }, c.ref));
+    if (c.rev === t) {
+      const frac = S.ui.fade ? Math.min(0.7, (d - 1) * 0.3) : 0; // day 1 all words, day 2 about a third hidden, day 3 more, then most
+      box.append(vt ? (frac ? fadedVerse(c.ref, vt, frac) : el('div', { class: 'v' }, vt)) : el('div', { class: 'v' }, 'Text file missing.'));
+      if (vt && frac) box.append(el('p', { class: 'sm' }, 'Some words are faded to help you recall them. Tap the verse to see every word.'));
+    }
     else box.append(el('p', { class: 'sm' }, 'Read the whole chapter first. The verse unlocks after 5 minutes of reading.'), el('button', { class: 'btn', onclick: () => go('read') }, 'READ CHAPTER'));
     if (span > 1 && c.len < 9 && !fin) box.append(el('div', { class: 'div' }), el('div', { class: 'l' }, 'Multi-verse passage · ' + span + ' verses'),
       el('div', { class: 'pair' }, [1, 2].map(k => el('button', { class: 'ghost', onclick: () => { c.len = Math.min(9, c.len + k); save(); render(); } }, 'EXTEND +' + k + ' DAY' + (k > 1 ? 'S' : '')))));
@@ -430,6 +558,7 @@ function memView() {
     w.append(el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Chapters'), el('div', { class: 'h s22' }, p.b + ' ' + p.c),
       henryBox(p.b, p.c)));
   }
+  const nb = backupNudge(); if (nb) w.append(nb);
   if (due.length) w.append(el('div', { class: 'duebar' }, el('div', {}, el('div', { class: 'l dk' }, 'Due for review'), el('div', { class: 'h s22' }, due.length + ' verse' + (due.length > 1 ? 's' : ''))), el('button', { class: 'blk', onclick: () => go('review') }, 'START')));
   return w;
 }
@@ -459,7 +588,7 @@ function reviewView() {
   const [ref, r] = due[0], p = parse(ref);
   w.append(hdr('Review · ' + due.length + ' due', linkBtn('DONE', () => go('mem'))), el('div', { class: 'l mt' }, 'Say it from memory'),
     el('div', { class: 'row' }, el('h1', { class: 'ref' }, ref), heartBtn(ref)),
-    revShown ? el('div', { class: 'vbox' }, refText(p) || 'Text file missing.') : el('div', { class: 'hidebox' }, 'Verse hidden'),
+    revShown ? el('div', { class: 'vbox' }, refText(p) || 'Text file missing.', el('div', { class: 'vact' }, speakBtn(refText(p)))) : el('div', { class: 'hidebox' }, 'Verse hidden'),
     el('p', { class: 'l' }, (r.last ? 'Last reviewed ' + nice(r.last) + ' · ' : '') + 'Review ' + (r.st + 1) + ' of 5 (' + STEP_NAMES[r.st] + ')'));
   const grade = ok => { const st = ok ? Math.min(4, r.st + 1) : Math.max(0, r.st - 1); S.rv[ref] = { st, due: addDays(today(), STEPS[st]), last: today() }; S.rvc[ok ? 'k' : 'h']++; save(); revShown = false; render(); };
   w.append(el('div', { class: 'stick' }, revShown ? el('div', { class: 'pair' }, el('button', { class: 'btn dark', onclick: () => grade(true) }, 'I KNEW IT'), el('button', { class: 'btn or', onclick: () => grade(false) }, 'NEEDED HELP'))
@@ -626,17 +755,37 @@ const lastName = a => (a || '').trim().split(/\s+/).pop() || '';
 const days = b => b.start && b.end ? diff(b.end, b.start) + 1 : null;
 // Covers: Open Library (Internet Archive) lookup by title and author, only when the user taps "Find covers".
 let coverJob = null, libMenu = null;
-const coverUrl = b => b.cover ? 'https://covers.openlibrary.org/b/id/' + b.cover + '-M.jpg' : '';
+// Your own cover photos live in this device's IndexedDB (too big for the main save), keyed by book id.
+const PH = {}; let phDB = null;
+const phOpen = () => phDB || (phDB = new Promise((ok, no) => { const q = indexedDB.open('logos-covers', 1); q.onupgradeneeded = () => q.result.createObjectStore('c'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }));
+const phTx = (mode, fn) => phOpen().then(db => new Promise((ok, no) => { const t = db.transaction('c', mode), s = t.objectStore('c'), res = fn(s); t.oncomplete = () => ok(res && res.result); t.onerror = () => no(t.error); }));
+const phOk = v => typeof v === 'string' && v.startsWith('data:image/jpeg;base64,') && v.length < 600000;
+async function phLoad() { try { await phTx('readonly', s => { const c = s.openCursor(); c.onsuccess = () => { const k = c.result; if (k) { if (phOk(k.value)) PH[k.key] = k.value; k.continue(); } }; return null; }); } catch { } }
+const phSet = (id, v) => { if (v) PH[id] = v; else delete PH[id]; return phTx('readwrite', s => v ? s.put(v, id) : s.delete(id)).catch(() => { }); };
+function photoToCover(file) { // crop the middle to a 2:3 book shape, 300 x 450, as a small JPEG
+  return new Promise((ok, no) => {
+    if (!file || !/^image\//.test(file.type) || file.size > 40e6) return no(0);
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const W = 300, H = 450, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const s = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s;
+      cv.getContext('2d').drawImage(im, (W - w) / 2, (H - h) / 2, w, h); URL.revokeObjectURL(url); ok(cv.toDataURL('image/jpeg', 0.8)); };
+    im.onerror = () => { URL.revokeObjectURL(url); no(0); }; im.src = url;
+  });
+}
+const coverUrl = b => b.ph && PH[b.id] ? PH[b.id] : b.cover ? 'https://covers.openlibrary.org/b/id/' + b.cover + '-M.jpg' : '';
 async function lookupCover(b) {
   const by = b.author && !/^(phaidon|tyndale|holman|thomas nelson|eerdmans|reader's digest|national geographic|brompton|alabaster|popular mechanics|publications international|amg publishers|serendipity|leisure arts|entrepreneur press|tolle lege press|encyclopaedia britannica)$/i.test(b.author) ? '&author=' + encodeURIComponent(b.author.split(/ & | and | with /)[0]) : '';
-  const r = await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i&title=' + encodeURIComponent(b.title.replace(/\(.*?\)/g, '').trim()) + by, { referrerPolicy: 'no-referrer' });
+  const r = await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i,number_of_pages_median&title=' + encodeURIComponent(b.title.replace(/\(.*?\)/g, '').trim()) + by, { referrerPolicy: 'no-referrer' });
   if (!r.ok) throw new Error('lookup');
-  const d = await r.json(), id = d && d.docs && d.docs[0] && d.docs[0].cover_i;
-  b.cover = Number.isInteger(id) && id > 0 ? id : 0;
+  const d = await r.json(), doc = d && d.docs && d.docs[0], id = doc && doc.cover_i, pg = doc && doc.number_of_pages_median;
+  if (b.cover == null || b.cover === 0) b.cover = Number.isInteger(id) && id > 0 ? id : 0;
+  if (b.pages == null && Number.isInteger(pg) && pg > 0 && pg < 20000) b.pages = pg; // page count rides along with the cover
+  b.pgL = 1;
 }
+const needsLookup = b => b.cover == null || (b.pages == null && !b.pgL);
 async function findCovers() {
   if (coverJob) return;
-  const todo = S.books.filter(b => b.cover == null); coverJob = { done: 0, n: todo.length, err: 0 }; render();
+  const todo = S.books.filter(needsLookup); coverJob = { done: 0, n: todo.length, err: 0 }; render();
   for (const b of todo) {
     try { await lookupCover(b); } catch { coverJob.err++; if (coverJob.err > 5) break; }
     coverJob.done++; if (coverJob.done % 8 === 0) { save(); if (view === 'lib') render(); }
@@ -645,10 +794,22 @@ async function findCovers() {
   const failed = coverJob.err > 5; coverJob = null; save(); if (view === 'lib') render();
   if (failed) alert('Open Library could not be reached. Try again later.');
 }
+// Cover pictures are kept and reused between screen redraws. Before, every redraw made a fresh
+// picture that had to load again, so covers blinked out and back in.
+const IMGS = new Map(); let imgGen = 0;
+function coverImg(url, alt) {
+  let img = IMGS.get(url);
+  if (img && img.dataset.gen === String(imgGen)) img = img.cloneNode(); // already on screen in this redraw: use a copy
+  else if (!img) { img = el('img', { src: url, alt: '', referrerpolicy: 'no-referrer', decoding: 'async', class: 'cvimg' }); IMGS.set(url, img); if (IMGS.size > 600) IMGS.delete(IMGS.keys().next().value); }
+  img.dataset.gen = String(imgGen); img.alt = alt || '';
+  return img;
+}
 function coverEl(b, tone) {
-  const box = el('span', { class: 'cvbox ' + tone });
-  if (b.cover) { const img = el('img', { src: coverUrl(b), alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', class: 'cvimg' }); img.onerror = () => { img.remove(); box.append(glyph()); }; box.append(img); }
-  else box.append(glyph());
+  const box = el('span', { class: 'cvbox ' + tone }), url = coverUrl(b);
+  if (url) {
+    const img = coverImg(url), fail = () => { IMGS.delete(url); img.remove(); if (!box.querySelector('.glyph')) box.append(glyph()); };
+    if (img.complete && img.naturalWidth === 0 && img.src) fail(); else { img.onerror = fail; box.append(img); }
+  } else box.append(glyph());
   return box;
 }
 const chips = (label, opts, cur, fn) => el('div', { class: 'chips2' }, label ? el('span', { class: 'l' }, label) : null, opts.map(([k, n]) => el('button', { class: 'chip' + (cur === k ? ' on' : ''), 'aria-pressed': cur === k ? 'true' : 'false', onclick: () => fn(k) }, n)));
@@ -676,7 +837,7 @@ function azRail(has, listEl) { // A to Z index for the author list: tap or slide
 function libView() {
   const u = S.ui, q = libQ.trim().toLowerCase(), wish = u.lib === 'wish';
   const match = b => !q || (b.title + ' ' + b.author + ' ' + b.subject).toLowerCase().includes(q);
-  let items = S.books.filter(b => b.own === u.lib && match(b) && (wish || u.f === 'all' || b.st === u.f));
+  let items = S.books.filter(b => b.own === u.lib && match(b) && (wish || u.f === 'all' || (u.f === 'lent' ? !!b.lent : b.st === u.f)));
   const byT = (a, b) => cmp(tKey(a.title), tKey(b.title));
   const last = (x, y) => (!x) - (!y);
   items.sort(u.sort === 'author' ? (a, b) => last(a.author, b.author) || cmp(lastName(a.author), lastName(b.author)) || cmp(a.author, b.author) || byT(a, b)
@@ -686,7 +847,7 @@ function libView() {
   const gcount = {}; for (const b of items) { const g = groupOf(b); if (g) gcount[g] = (gcount[g] || 0) + 1; } // titles under each author or subject
   const set = (k, v) => { u[k] = v; save(); render(); };
   const search = el('input', { type: 'search', class: 'in', id: 'libq', placeholder: 'Store check: type a title', 'aria-label': 'Store check: search a title', value: libQ, oninput: e => { libQ = e.target.value; const pos = e.target.selectionStart; render().then(() => { const s = $('#libq'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); } });
-  const B = S.books, chr = B.filter(b => b.cat === 'christian').length, missing = B.filter(b => b.cover == null).length;
+  const B = S.books, chr = B.filter(b => b.cat === 'christian').length, missing = B.filter(needsLookup).length;
   const addB = el('button', { class: 'iconbtn', 'aria-label': 'Add a book', onclick: () => go('libEdit', null) }, icon('plus', 20));
   const w = el('div', {}, hdr('Library', el('span', { class: 'row gap' }, linkBtn('IMPORT', () => go('libImport')), addB)), el('h1', { class: 'h1sm' }, 'Library'), search);
   if (q) {
@@ -697,16 +858,16 @@ function libView() {
   w.append(el('div', { class: 'tabs2' }, [['owned', 'Owned'], ['wish', 'Wish list']].map(([k, n]) => el('button', { class: 'tab2' + (u.lib === k ? ' on' : ''), 'aria-pressed': u.lib === k ? 'true' : 'false', onclick: () => set('lib', k) }, n + ' ' + B.filter(b => b.own === k).length)),
     el('span', { class: 'ratiomini', title: 'Christian : Other' }, el('span', { class: 'ratio2' }, el('i', { style: 'width:' + (B.length ? chr / B.length * 100 : 0) + '%' })), chr + ':' + (B.length - chr))));
   // one line of dropdowns
-  const names = { sort: { az: 'A–Z', author: 'Author', subject: 'Subject', date: 'Date' }, view: { covers: 'Covers', titles: 'Titles', detail: 'Detail' }, f: { all: 'All', reading: 'Reading', read: 'Read' }, cov: { dark: 'Dark', light: 'Light' } };
+  const names = { sort: { az: 'A–Z', author: 'Author', subject: 'Subject', date: 'Date' }, view: { covers: 'Covers', titles: 'Titles', detail: 'Detail' }, f: { all: 'All', reading: 'Reading', read: 'Read', lent: 'Lent out' }, cov: { dark: 'Dark', light: 'Light' } };
   const dd = (key, label, extra) => {
     const open = libMenu === key, menu = open ? el('div', { class: 'ddmenu', role: 'menu' },
       Object.entries(names[key === 'covers' ? 'cov' : key]).map(([k, n]) => el('button', { role: 'menuitemradio', 'aria-checked': u[key === 'covers' ? 'cov' : key] === k ? 'true' : 'false', class: u[key === 'covers' ? 'cov' : key] === k ? 'on' : '', onclick: () => { libMenu = null; set(key === 'covers' ? 'cov' : key, k); } }, (key === 'covers' ? 'Tone: ' : '') + n)), extra || null) : null;
     return el('span', { class: 'ddwrap' }, el('button', { class: 'dd' + (open ? ' open' : ''), 'aria-haspopup': 'menu', 'aria-label': label + ': ' + (key === 'covers' ? names.cov[u.cov] : names[key][u[key]]), 'aria-expanded': open ? 'true' : 'false', onclick: () => { libMenu = open ? null : key; render(); } },
       label + ' ▾'), menu);
   };
-  const findB = missing && !coverJob ? el('button', { class: 'ddx', onclick: () => { libMenu = null; if (confirm('Look up covers for ' + missing + ' books on Open Library? This sends each title and author to openlibrary.org.')) findCovers(); else render(); } }, 'Find ' + missing + ' covers') : null;
+  const findB = missing && !coverJob ? el('button', { class: 'ddx', onclick: () => { libMenu = null; if (confirm('Look up covers and page counts for ' + missing + ' books on Open Library? This sends each title and author to openlibrary.org.')) findCovers(); else render(); } }, 'Find covers & pages (' + missing + ')') : null;
   w.append(el('div', { class: 'ddrow' }, dd('sort', 'Sort'), dd('view', 'View'), wish ? null : dd('f', 'Show'), dd('covers', 'Covers', findB)));
-  if (coverJob) w.append(el('div', { class: 'l mt' }, 'Finding covers… ' + coverJob.done + ' of ' + coverJob.n));
+  if (coverJob) w.append(el('div', { class: 'l mt' }, 'Finding covers & pages… ' + coverJob.done + ' of ' + coverJob.n));
   // currently reading: one compact row each
   const reading = S.books.filter(b => b.own === 'owned' && b.st === 'reading');
   if (!q && !wish) for (const b of reading.slice(0, 2)) w.append(el('button', { class: 'readrow', onclick: () => go('libEdit', b.id) }, el('span', { class: 'cvthumb sm28' }, coverEl(b, 'dark')),
@@ -727,13 +888,14 @@ function libView() {
     }
     if (u.view === 'covers') {
       if (!grid) body.append(grid = el('div', { class: 'covers pad' }));
-      grid.append(el('button', { class: 'cv', 'aria-label': b.title, onclick: open(b) }, coverEl(b, i % 2 && u.cov === 'mix' ? 'light' : u.cov), el('span', { class: 'ct' + (sub ? ' subt' : '') }, b.title)));
-    } else if (u.view === 'titles') body.append(el('button', { class: 'trow' + (sub ? ' subrow' : ''), onclick: open(b) }, el('span', { class: sub ? 'subt' : 'h s16' }, b.title), rating(b)));
+      grid.append(el('button', { class: 'cv', 'aria-label': b.title, onclick: open(b) }, coverEl(b, i % 2 && u.cov === 'mix' ? 'light' : u.cov), el('span', { class: 'ct' + (sub ? ' subt' : '') }, b.title), b.lent ? el('span', { class: 'lentdot', title: 'Lent to ' + b.lent }, 'LENT') : null));
+    } else if (u.view === 'titles') body.append(el('button', { class: 'trow' + (sub ? ' subrow' : ''), onclick: open(b) }, el('span', { class: sub ? 'subt' : 'h s16' }, b.title), b.lent ? el('span', { class: 'lenttag' }, 'Lent') : null, rating(b)));
     else body.append(el('div', { class: 'bk' }, el('button', { class: 'bkmain', onclick: open(b) }, el('span', { class: 'cvthumb' }, coverEl(b, i % 2 ? 'light' : 'dark')),
       el('span', { class: 'grow' }, el('span', { class: 'h s18 blk2' + (sub ? ' subt' : '') }, b.title),
         el('span', { class: 'sm blk2' }, [sub ? '' : b.author, b.cat === 'christian' ? 'Christian' : 'Other', b.subject].filter(Boolean).join(' · ')),
         !wish && (b.start || b.end) ? el('span', { class: 'sm blk2' }, (b.start ? nice(b.start) : '…') + ' to ' + (b.end ? nice(b.end) : '…') + (days(b) ? ' · ' + days(b) + ' days' : '')) : null,
-        !wish ? el('span', { class: 'sm blk2' }, { not: 'Not started', reading: 'Reading', read: 'Read' }[b.st]) : null)),
+        !wish ? el('span', { class: 'sm blk2' }, { not: 'Not started', reading: 'Reading', read: 'Read' }[b.st]) : null,
+        b.lent ? el('span', { class: 'lenttag blk2' }, 'Lent to ' + b.lent + (b.lentOn ? ' · ' + nice(b.lentOn) + ' (' + diff(today(), b.lentOn) + ' days)' : '')) : null)),
       wish ? el('button', { class: 'own', onclick: () => { b.own = 'owned'; save(); render(); } }, 'I OWN IT') : rating(b)));
   });
   w.append(body);
@@ -749,6 +911,8 @@ function libEditView() {
     start: el('input', { class: 'in', type: 'date', value: b.start }), end: el('input', { class: 'in', type: 'date', value: b.end }),
     pages: el('input', { class: 'in', type: 'number', inputmode: 'numeric', min: 0, value: b.pages ?? '' }),
     pg: el('input', { class: 'in', type: 'number', inputmode: 'numeric', min: 0, value: b.pg ?? '' }),
+    lent: el('input', { class: 'in', maxlength: 60, placeholder: 'Name', value: b.lent || '' }),
+    lentOn: el('input', { class: 'in', type: 'date', value: b.lentOn || '' }),
     chapters: el('input', { class: 'in', type: 'number', inputmode: 'numeric', min: 0, value: b.chapters ?? '' }),
     subject: el('input', { class: 'in', value: b.subject, maxlength: 60, list: 'subjects' }),
     notes: el('textarea', { class: 'in', rows: 3, maxlength: 2000, value: b.notes })
@@ -759,26 +923,37 @@ function libEditView() {
   const err = el('p', { class: 'err', role: 'alert' });
   const saveB = () => {
     const v = k => F[k].value, n = k => v(k) === '' ? null : +v(k);
-    const c = cleanBook({ ...b, title: v('title'), author: v('author'), start: v('start'), end: v('end'), pages: n('pages'), pg: n('pg'), chapters: n('chapters'), subject: v('subject'), notes: v('notes') });
+    const c = cleanBook({ ...b, title: v('title'), author: v('author'), start: v('start'), end: v('end'), pages: n('pages'), pg: n('pg'), lent: F.lent.value.trim().slice(0, 60), lentOn: F.lent.value.trim() ? (isD(F.lentOn.value) ? F.lentOn.value : today()) : '', chapters: n('chapters'), subject: v('subject'), notes: v('notes') });
     if (!c) { err.textContent = 'A title is needed.'; return; }
     if (c.end && c.start && c.end < c.start) { err.textContent = 'Finished date is before the started date.'; return; }
     if (isNew) S.books.push(c); else S.books[S.books.indexOf(orig)] = c;
     S.ui.lib = c.own; save(); go('lib');
   };
-  return el('div', {}, hdr(isNew ? 'Add a book' : 'Edit book', linkBtn('CANCEL', () => go('lib'))),
+  // Take photo opens the camera; Choose image opens your photos (save a cover image from the web there first)
+  const usePhoto = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const v = await photoToCover(f); await phSet(orig.id, v); orig.ph = 1; save(); render(); } catch { alert('That image could not be used.'); } };
+  const camIn = el('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'hide', onchange: usePhoto });
+  const picIn = el('input', { type: 'file', accept: 'image/*', class: 'hide', onchange: usePhoto });
+  let big = null; // the book's cover, large, only when one loads
+  if (!isNew && coverUrl(orig)) { const img = coverImg(coverUrl(orig), 'Cover of ' + orig.title); big = el('div', { class: 'cvbig' }, el('span', { class: 'cvbox ' + (S.ui.cov || 'dark') }, img)); img.onerror = () => big.remove(); }
+  return el('div', {}, hdr(isNew ? 'Add a book' : 'Edit book', linkBtn('CANCEL', () => go('lib'))), big,
     fld('Title', F.title), el('p', { class: 'l' }, 'Book lookup by title or ISBN: planned, not built yet.'), fld('Author', F.author),
     el('div', { class: 'pair' }, fld('Pages', F.pages), fld('Chapters', F.chapters)),
     fld('Current page', F.pg),
+    el('div', { class: 'pair' }, fld('Lent to', F.lent), fld('On', F.lentOn)),
+    !isNew && b.lent ? el('button', { class: 'chip mt0', onclick: () => { orig.lent = ''; orig.lentOn = ''; save(); render(); } }, 'Got it back') : null,
     el('div', { class: 'l sec' }, 'Type'), segLocal([['christian', 'Christian'], ['other', 'Other']], () => b.cat, k => b.cat = k),
     el('div', { class: 'l sec' }, 'Status'), segLocal([['reading', 'Reading'], ['read', 'Read'], ['not', 'Not started']], () => b.st, k => b.st = k),
     el('div', { class: 'l sec' }, 'Library'), segLocal([['owned', 'Owned'], ['wish', 'Wish list']], () => b.own, k => b.own = k),
     el('div', { class: 'pair mt' }, fld('Started', F.start), fld('Finished', F.end)),
     fld('Subject', F.subject), el('datalist', { id: 'subjects' }, [...new Set(S.books.map(x => x.subject).filter(Boolean))].map(s => el('option', { value: s }))),
     el('div', { class: 'l sec' }, 'My rating'), rate, fld('Notes', F.notes),
-    isNew ? null : el('div', { class: 'chips2 mt' }, el('span', { class: 'l' }, 'Cover'), orig.cover ? el('button', { class: 'chip', onclick: () => { orig.cover = 0; save(); render(); } }, 'Remove cover') : null,
+    isNew ? null : el('div', { class: 'chips2 mt' }, el('span', { class: 'l' }, 'Cover'),
+      el('button', { class: 'chip', onclick: () => camIn.click() }, 'Take photo'), el('button', { class: 'chip', onclick: () => picIn.click() }, 'Choose image'), camIn, picIn,
+      orig.ph ? el('button', { class: 'chip', onclick: () => { orig.ph = 0; phSet(orig.id, null); save(); render(); } }, 'Remove photo') : null,
+      !orig.ph && orig.cover ? el('button', { class: 'chip', onclick: () => { orig.cover = 0; save(); render(); } }, 'Remove cover') : null,
       el('button', { class: 'chip', onclick: async () => { try { await lookupCover(orig); save(); render(); if (!orig.cover) alert('No cover found on Open Library.'); } catch { alert('Open Library could not be reached.'); } } }, orig.cover ? 'Look up again' : 'Find cover')), err,
     el('button', { class: 'btn dark', onclick: saveB }, 'SAVE BOOK'),
-    isNew ? null : el('button', { class: 'ghost', onclick: () => { if (confirm('Delete "' + orig.title + '"?')) { S.books.splice(S.books.indexOf(orig), 1); save(); go('lib'); } } }, 'DELETE'));
+    isNew ? null : el('button', { class: 'ghost', onclick: () => { if (confirm('Delete "' + orig.title + '"?')) { S.books.splice(S.books.indexOf(orig), 1); phSet(orig.id, null); save(); go('lib'); } } }, 'DELETE'));
 }
 function csvRows(t) {
   const rows = []; let row = [], f = '', q = false;
@@ -854,6 +1029,15 @@ function minutePicker(onPick, logBtn) { // side-scrolling minutes: the centred v
   requestAnimationFrame(() => { strip.scrollLeft = Math.max(0, vals.indexOf(prayPick)) * IW; sync(); });
   return el('div', { class: 'mrow' }, el('div', { class: 'mwrap' }, strip, el('div', { class: 'mcap l' }, 'minutes')), logBtn);
 }
+// ---------- Pray today: a few open requests, rotating so each one comes up ----------
+const dayNo = () => Math.floor(Date.parse(today() + 'T12:00:00Z') / 864e5);
+function todayCard() {
+  const n = dayNo(), rows = [];
+  const open = S.pray.req.filter(r => !r.ans).sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : a.id < b.id ? -1 : 1);
+  if (open.length) { const k = Math.min(3, open.length), s = (n * k) % open.length; for (let i = 0; i < k; i++) { const r = open[(s + i) % open.length]; rows.push(el('button', { class: 'tdrow', onclick: () => go('req', r.id) }, el('span', { class: 'h s16 blk2' }, r.text), r.who ? el('span', { class: 'sm blk2' }, r.who) : null)); } }
+  return el('div', { class: 'today' }, el('div', { class: 'l' }, 'Pray today'),
+    rows.length ? rows : el('p', { class: 'sm' }, 'Add prayer requests and a few will show here each day.'));
+}
 function prayView() {
   const t = today(), y = String(new Date().getFullYear()); prayDate = prayDate || t;
   const mins = S.pray.log[prayDate] || 0;
@@ -880,6 +1064,7 @@ function prayView() {
     minutePicker(v => logB.setAttribute('aria-label', 'Log ' + v + ' minutes'), logB),
     el('div', { class: 'row l mt' }, el('span', {}, (prayDate === t ? 'Today' : nice(prayDate)) + ': ' + mins + ' min logged'), mins ? linkBtn('UNDO 5', () => setMin(mins - 5)) : null),
     fld('Log a different day', dIn),
+    todayCard(),
     el('div', { class: 'row sec' }, el('span', { class: 'l' }, 'Requests'), linkBtn('+ NEW REQUEST', () => go('req', 'new'))),
     chips('Show', [['open', 'Active'], ['ans', 'Answered'], ['all', 'All']], reqTab, k => { reqTab = k; render(); }),
     el('div', { class: 'full mt' }, reqs.length ? reqs.map(r => el('button', { class: 'req' + (r.ans ? ' ans' : ''), onclick: () => go('req', r.id) }, el('span', { class: 'h s18 blk2' }, r.text),
@@ -927,8 +1112,9 @@ function listsView() {
   };
   const w = el('div', {}, hdr('Settings', linkBtn('BACK', () => go('set'))), el('h1', { class: 'two-tone' }, el('span', { class: 'm' }, 'Choose your'), el('br'), 'Memory List'),
     el('div', { class: 'legend left' }, el('span', {}, el('i', { class: 'sw-ye' }), 'Active'), el('span', {}, el('i', { class: 'sw-or' }), 'Complete')),
-    el('div', { class: 'full' }, GEN.map(L => row(L, 'dk')), el('div', { class: 'lrow dk off' }, el('span', { class: 'h s18' }, 'Most Common Verses'), el('span', { class: 'meta' }, 'COMING')), LISTS.map(L => row(L, 'md'))),
-    el('p', { class: 'l' }, 'Whole-Bible lists pick verses at random (Entire Bible and Excluding Prophets use 7 New Testament : 3 Old Testament). Curated lists go in order.'));
+    el('div', { class: 'full' }, GEN.map(L => row(L, 'dk')), LISTS.filter(L => L.id === 'most-common').map(L => row(L, 'dk')), LISTS.filter(L => L.id !== 'most-common').map(L => row(L, 'md'))),
+    el('p', { class: 'l' }, 'Whole-Bible lists pick verses at random (Entire Bible and Excluding Prophets use 7 New Testament : 3 Old Testament). Curated lists go in order.'),
+    LISTS.filter(L => L.src).map(L => el('p', { class: 'l' }, L.name + ': ' + L.src)));
   const mine = getList('mine'), pr = progress(mine, m);
   const inp = el('input', { class: 'in', placeholder: 'e.g. Romans 8:38-39', maxlength: 40, 'aria-label': 'Add a reference' }), msg = el('p', { class: 'err', role: 'alert' });
   const addRef = () => {
@@ -966,17 +1152,16 @@ function favView() {
 }
 function setView() {
   const L = getList(S.list), m = mem(), pr = L ? progress(L, m) : null;
-  const ex = el('button', { class: 'btn', onclick: () => {
-    const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })), download: 'logos-memory-backup-' + today() + '.json' });
-    document.body.append(a); a.click(); a.remove();
-  } }, 'EXPORT PROGRESS');
+  const ex = el('button', { class: 'btn', onclick: () => { exportBackup(); render(); } }, 'EXPORT PROGRESS');
   const f = el('input', { type: 'file', accept: 'application/json,.json', class: 'hide' });
   f.onchange = async () => {
     try {
-      const file = f.files[0]; if (!file || file.size > 5e6) throw 0;
+      const file = f.files[0]; if (!file || file.size > 80e6) throw 0;
       const r = JSON.parse(await file.text()); if (!r || typeof r !== 'object' || !('done' in r || 'books' in r || 'pray' in r)) throw 0;
       if (!confirm('Replace everything on this device with this backup?')) return;
-      S = clean(r); save(); go('mem');
+      S = clean(r);
+      if (r.photos && typeof r.photos === 'object') { const ids = new Set(S.books.map(b => b.id)); for (const [id, v] of Object.entries(r.photos)) if (ids.has(id) && phOk(v)) await phSet(id, v); }
+      save(); go('mem');
     } catch { alert('That file is not a Logos Memory backup.'); }
   };
   return el('div', {}, hdr('Settings', null), el('h1', {}, 'Preferences'),
@@ -987,6 +1172,8 @@ function setView() {
       el('p', { class: 'sm' }, 'Backups include your library and prayer list and are not encrypted.')),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Quiz difficulty'), seg([['easy', 'Easy'], ['hard', 'Hard']], S.qmode, k => { S.qmode = k; save(); render(); }),
       el('p', { class: 'sm mt' }, S.qmode === 'hard' ? 'Hard: answer in your head first, then reveal the choices.' : 'Easy: the four choices are shown with the question.')),
+    el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Fading words (memorize page)'), seg([[true, 'On'], [false, 'Off']], S.ui.fade, k => { S.ui.fade = k; save(); render(); }),
+      el('p', { class: 'sm' }, 'Each day of a verse, more of its words fade out so you have to recall them.')),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Memory test: words needed to pass'), seg([[60, '60%'], [75, '75%'], [90, '90%']], S.ui.pass, k => { S.ui.pass = k; save(); render(); })),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Pop quizzes on older verses'), seg([['off', 'Off'], ['some', 'Sometimes'], ['daily', 'Daily']], S.ui.popf, k => { S.ui.popf = k; save(); render(); }),
       el('p', { class: 'sm mt' }, 'Shown when you open the app, at most once a day.')),
@@ -1067,5 +1254,5 @@ setInterval(() => {
 document.addEventListener('click', e => { if (libMenu && !e.target.closest('.ddwrap')) { libMenu = null; render(); } });
 window.addEventListener('scroll', () => { document.documentElement.classList.toggle('scrolled', window.scrollY > 8); if (window.railSync) window.railSync(); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
-jget('data/lists.json').then(d => { LISTS = Array.isArray(d.lists) ? d.lists.filter(l => l && typeof l.id === 'string' && Array.isArray(l.items)).map(l => ({ id: l.id, name: String(l.name), items: l.items.map(parse).filter(Boolean).map(fmt) })) : []; }).catch(() => { }).finally(() => render().then(() => setTimeout(maybePopQuiz, 900)));
+jget('data/lists.json').then(d => { LISTS = Array.isArray(d.lists) ? d.lists.filter(l => l && typeof l.id === 'string' && Array.isArray(l.items)).map(l => ({ id: l.id, name: String(l.name), src: typeof l.src === 'string' ? l.src.slice(0, 200) : '', items: l.items.map(parse).filter(Boolean).map(fmt) })) : []; }).catch(() => { }).finally(() => phLoad().then(render).then(() => setTimeout(maybePopQuiz, 3600)));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
