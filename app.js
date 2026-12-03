@@ -2,7 +2,7 @@
 // Logos Memory v0.3. All progress is stored on this device only.
 // Safety: no user text is ever rendered as HTML (no innerHTML anywhere); everything is built with DOM nodes.
 
-const VERSION = '0.5';
+const VERSION = '0.5.1';
 const KEY = 'logos-memory-v1';          // same storage key as v0.1, so existing progress carries over
 const GOAL = 300;                        // 5 minutes, in seconds
 const TOTAL = 31102;                     // verse counter total (open decision: fixed vs. computed from the text)
@@ -440,7 +440,8 @@ async function render() {
   const a = $('#app'); window.tickRead = null; window.onresize = null; window.railSync = null;
   const root = V(); if (view !== lastView) root.classList.add('anim'); lastView = view;
   a.replaceChildren(root);
-  a.append(el('div', { class: 'topfade', 'aria-hidden': 'true' }), el('button', { class: 'totop', 'aria-label': 'Back to top', onclick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) }, icon('up', 20)));
+  a.append(el('div', { class: 'topfade', 'aria-hidden': 'true' }));
+  if (view !== 'read') a.append(el('button', { class: 'totop', 'aria-label': 'Back to top', onclick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) }, icon('up', 20))); // the reading page has its own button at the bottom
   a.append(el('button', { class: 'menu' + (menu ? ' on' : ''), 'aria-label': 'Menu', 'aria-expanded': menu ? 'true' : 'false', onclick: () => { menu = !menu; render(); } }, icon('dots', 22)));
   if (menu) {
     const L = getList(S.list), due = dueReviews().length;

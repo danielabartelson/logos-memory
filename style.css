@@ -3,7 +3,7 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.5 "DM Mono",ui-monospace,Menlo,monospace}
-#app{max-width:430px;min-height:100vh;margin:0 auto;background:var(--sc);position:relative;padding:calc(22px + env(safe-area-inset-top)) 24px calc(120px + var(--safe-b));overflow-x:hidden}
+#app{max-width:430px;min-height:100vh;margin:0 auto;background:var(--sc);position:relative;padding:calc(22px + env(safe-area-inset-top)) 24px calc(120px + var(--safe-b));overflow-x:hidden;overflow-x:clip} /* clip, not hidden, so sticky buttons stick to the screen */
 h1,.h{font:700 32px/1.1 "Helvetica Neue",Helvetica,Arial,sans-serif;margin:10px 0 14px;letter-spacing:-.01em}
 .h{font-size:28px;margin:6px 0 10px}
 .s16{font-size:16px}.s18{font-size:18px}.s20{font-size:20px}.s22{font-size:22px}
@@ -236,3 +236,7 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .cv{position:relative}.mt0{margin-top:0}
 svg.flicker{transform-origin:50% 75%;animation:flick .5s ease-in-out .8s 2}
 @keyframes flick{0%,100%{transform:scale(1,1)}30%{transform:scale(.94,1.08) skewX(-3deg)}65%{transform:scale(1.03,.96) skewX(2deg)}}
+/* reading page: the reveal button sits on a solid band above the text, so words never show through it */
+.stick{z-index:6;margin-left:-24px;margin-right:-24px;padding:28px 24px 12px;background:linear-gradient(to bottom,rgba(193,197,175,0),var(--sc) 24px)}
+.stick .btn{margin-top:0}
+.stick{bottom:calc(70px + var(--safe-b));padding-bottom:22px}
