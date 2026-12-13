@@ -2,7 +2,7 @@
 // Logos Memory v0.3. All progress is stored on this device only.
 // Safety: no user text is ever rendered as HTML (no innerHTML anywhere); everything is built with DOM nodes.
 
-const VERSION = '0.5.1';
+const VERSION = '0.6';
 const KEY = 'logos-memory-v1';          // same storage key as v0.1, so existing progress carries over
 const GOAL = 300;                        // 5 minutes, in seconds
 const TOTAL = 31102;                     // verse counter total (open decision: fixed vs. computed from the text)
@@ -67,23 +67,56 @@ const fmt = p => p.b + ' ' + p.c + ':' + p.v1 + (p.v2 > p.v1 ? '-' + p.v2 : '');
 const def = () => ({
   v: 3, tr: 'web', list: 'christian-identity', cur: null,
   done: {}, rv: {}, rvc: { k: 0, h: 0 }, secs: {}, rd: {}, chRead: {}, fav: {}, mine: [], picks: {},
-  books: [], pray: { log: {}, req: [], ch: [] }, bk: '', bkLater: '', quiz: { a: 0, r: 0, w: 0 }, qmode: 'easy', qlog: {}, pop: 0,
-  ui: { lib: 'owned', sort: 'az', view: 'detail', f: 'all', cov: 'dark', snd: true, pass: 75, popf: 'some', fade: true }
+  books: [], pray: { log: {}, req: [], ch: [] }, bk: '', bkLater: '', hab: { bible: {}, book: {} }, kid: { name: '', wk: [] }, quiz: { a: 0, r: 0, w: 0 }, qmode: 'easy', qlog: {}, pop: 0,
+  ui: { v6: 1, lib: 'owned', sort: 'az', view: 'detail', f: 'reading', cov: 'dark', snd: true, pass: 75, popf: 'some', fade: true, voice: '', rate: 0.92 }
 });
 const ent = (x, max = 40000) => x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(x).filter(([k]) => k !== '__proto__').slice(0, max) : [];
 const pick = (x, opts, d) => opts.includes(x) ? x : d;
 
+// ---------- book categories ----------
+const CATS = ['Christian', 'Christian Fiction', 'Bible & Reference', 'Western Fiction', 'Fiction', 'Classic', 'Sci-Fi & Fantasy', 'History', 'Biography & Memoir',
+  'Finance & Business', 'Architecture', 'Graphic & Web Design', 'Art & Photography', 'Self-Help', 'Home & Cooking', 'Sports', 'Other'];
+const CHRISTIAN_CATS = new Set(['Christian', 'Christian Fiction', 'Bible & Reference']);
+function guessCat(cat, subject, extra) { // best guess from the Christian/Other type, the subject, and (when looked up) Open Library's subjects
+  const s = ((subject || '') + ' | ' + (extra || '')).toLowerCase(), chr = cat === 'christian';
+  const has = (...w) => w.some(x => s.includes(x));
+  if (has('western')) return chr ? 'Christian Fiction' : 'Western Fiction';
+  if (chr) {
+    if (has('fiction', 'fantasy', 'novel')) return 'Christian Fiction';
+    if (has('bible reference', 'bible study', 'bible', 'reference', 'concordance', 'dictionar', 'language', 'commentar')) return 'Bible & Reference';
+    if (has('biograph', 'testimony', 'memoir')) return 'Biography & Memoir';
+    if (has('classic')) return 'Classic';
+    return 'Christian';
+  }
+  if (has('christian fiction')) return 'Christian Fiction';
+  if (has('science fiction', 'fantasy')) return 'Sci-Fi & Fantasy';
+  if (has('classic', 'poetry', 'drama')) return 'Classic';
+  if (has('architect')) return 'Architecture';
+  if (has('graphic design', 'web design', 'typograph', 'design')) return 'Graphic & Web Design';
+  if (has('photograph', 'art')) return 'Art & Photography';
+  if (has('financ', 'business', 'invest', 'money', 'leadership', 'econom')) return 'Finance & Business';
+  if (has('biograph', 'memoir', 'autobiograph')) return 'Biography & Memoir';
+  if (has('histor') && !has('fiction')) return 'History';
+  if (has('fiction', 'thriller', 'novel', 'humor', 'mystery')) return 'Fiction';
+  if (has('cook', 'home', 'garden')) return 'Home & Cooking';
+  if (has('sport', 'baseball', 'football', 'golf', 'hunting', 'fishing')) return 'Sports';
+  if (has('self-help', 'communication', 'parenting', 'health', 'creativity', 'philosophy', 'psychology')) return 'Self-Help';
+  if (has('christian', 'theology', 'religion', 'bible')) return 'Christian';
+  return 'Other';
+}
 function cleanBook(b) {
   if (!b || typeof b !== 'object') return null;
   const title = str(b.title, 200).trim(); if (!title) return null;
-  return {
+  const o = {
     id: /^[0-9a-f]{12}$/.test(b.id) ? b.id : uid(), title, author: str(b.author, 120).trim(),
     own: pick(b.own, ['owned', 'wish'], 'owned'), st: pick(b.st, ['not', 'reading', 'read'], 'not'),
     start: isD(b.start) ? b.start : '', end: isD(b.end) ? b.end : '', rating: int(b.rating, 0, 10),
-    cat: pick(b.cat, ['christian', 'other'], 'other'), pages: int(b.pages, 0, 50000), chapters: int(b.chapters, 0, 2000),
+    cat: CATS.includes(b.cg) ? (CHRISTIAN_CATS.has(b.cg) ? 'christian' : 'other') : pick(b.cat, ['christian', 'other'], 'other'), pages: int(b.pages, 0, 50000), chapters: int(b.chapters, 0, 2000),
     subject: str(b.subject, 60).trim(), notes: str(b.notes, 2000), added: isD(b.added) ? b.added : today(), pg: int(b.pg, 0, 50000), cover: int(b.cover, 0, 1e11), ph: b.ph === 1 ? 1 : 0, pgL: b.pgL === 1 ? 1 : 0,
-    lent: str(b.lent, 60).trim(), lentOn: isD(b.lentOn) ? b.lentOn : ''
+    lent: str(b.lent, 60).trim(), lentOn: isD(b.lentOn) ? b.lentOn : '', cgU: b.cgU === 1 ? 1 : 0
   };
+  o.cg = CATS.includes(b.cg) ? b.cg : guessCat(o.cat, o.subject); // older backups get a category from their type and subject
+  return o;
 }
 function clean(r) {
   const o = def(); if (!r || typeof r !== 'object' || Array.isArray(r)) return o;
@@ -107,11 +140,17 @@ function clean(r) {
     }
     if (Array.isArray(r.pray.ch)) for (const h of r.pray.ch.slice(0, 500)) { const name = h && str(h.name, 120).trim(); if (name) o.pray.ch.push({ id: /^[0-9a-f]{12}$/.test(h.id) ? h.id : uid(), name, city: str(h.city, 120).trim(), pastor: str(h.pastor, 120).trim() }); }
   }
+  if (r.hab && typeof r.hab === 'object') for (const h of ['bible', 'book']) for (const [d, v] of ent(r.hab[h])) if (isD(d) && v) o.hab[h][d] = 1; // days you checked off
+  if (r.kid && typeof r.kid === 'object') {
+    o.kid.name = str(r.kid.name, 40).trim();
+    if (Array.isArray(r.kid.wk)) for (const w of r.kid.wk.slice(-200)) { const p = w && parse(w.ref); if (p && isD(w.sun)) o.kid.wk.push({ ref: fmt(p), sun: w.sun }); }
+  }
   o.bk = isD(r.bk) ? r.bk : ''; o.bkLater = isD(r.bkLater) ? r.bkLater : '';
   o.qmode = pick(r.qmode, ['easy', 'hard'], 'easy'); o.pop = int(r.pop, 0, 1e14) ?? 0;
   for (const [k, v] of ent(r.qlog, 2000)) { const m = /^(.+) (\d+)$/.exec(k); if (m && BOOK[m[1]] && v && isD(v.d)) o.qlog[k] = { d: v.d, r: int(v.r, 0, 10) ?? 0, n: int(v.n, 1, 10) ?? 10 }; }
   if (r.quiz) o.quiz = { a: int(r.quiz.a, 0, 1e7) ?? 0, r: int(r.quiz.r, 0, 1e7) ?? 0, w: int(r.quiz.w, 0, 1e7) ?? 0 };
-  if (r.ui) o.ui = { lib: pick(r.ui.lib, ['owned', 'wish'], 'owned'), sort: pick(r.ui.sort, ['az', 'author', 'subject', 'date'], 'az'), view: pick(r.ui.view, ['covers', 'titles', 'detail'], 'detail'), f: pick(r.ui.f, ['all', 'reading', 'read', 'lent'], 'all'), cov: pick(r.ui.cov, ['light', 'dark'], 'dark'), snd: r.ui.snd !== false, pass: pick(r.ui.pass, [60, 75, 90], 75), popf: pick(r.ui.popf, ['off', 'some', 'daily'], 'some'), fade: r.ui.fade !== false };
+  if (r.ui) o.ui = { voice: str(r.ui.voice, 120), rate: pick(r.ui.rate, [0.8, 0.92, 1.05], 0.92), lib: pick(r.ui.lib, ['owned', 'wish'], 'owned'), sort: pick(r.ui.sort, ['az', 'author', 'category', 'subject', 'date'], 'az'), view: pick(r.ui.view, ['covers', 'titles', 'detail'], 'detail'), f: pick(r.ui.f, ['all', 'reading', 'read', 'lent'], 'all'), cov: pick(r.ui.cov, ['light', 'dark'], 'dark'), snd: r.ui.snd !== false, pass: pick(r.ui.pass, [60, 75, 90], 75), popf: pick(r.ui.popf, ['off', 'some', 'daily'], 'some'), fade: r.ui.fade !== false, v6: 1 };
+  if (r.ui && !r.ui.v6) { o.ui.f = 'reading'; o.ui.view = 'detail'; } // v0.6: library opens on what you're reading, in detail, once
   const c = r.cur, p = c && parse(c.ref);
   if (p && isD(c.start)) o.cur = { ref: fmt(p), start: c.start, len: Math.min(9, Math.max(3, +c.len || 3)), rev: isD(c.rev) ? c.rev : '', list: str(c.list, 60) };
   return o;
@@ -419,7 +458,7 @@ const legend = () => el('div', { class: 'legend' }, [['or', 'Memorized'], ['ol',
 // ---------- layout pieces ----------
 let lastView = null;
 const TABS = [['mem', 'Memorize'], ['lib', 'Library'], ['pray', 'Prayer'], ['cal', 'Calendar'], ['stats', 'Stats']];
-const TAB_OF = { test: 'mem', wheel: 'mem', quiz: 'mem', mem: 'mem', read: 'mem', review: 'mem', favs: 'mem', lists: 'mem', set: 'mem', books: 'stats', book: 'stats', chap: 'stats', lib: 'lib', libEdit: 'lib', libImport: 'lib', pray: 'pray', req: 'pray', cal: 'cal', stats: 'stats' };
+const TAB_OF = { kid: 'mem', memd: 'mem', test: 'mem', wheel: 'mem', quiz: 'mem', mem: 'mem', read: 'mem', review: 'mem', favs: 'mem', lists: 'mem', set: 'mem', books: 'stats', book: 'stats', chap: 'stats', lib: 'lib', libEdit: 'lib', libImport: 'lib', pray: 'pray', req: 'pray', cal: 'cal', stats: 'stats' };
 function go(v, a = null) { if (v === 'mem' && view !== 'mem') { wheelGrown = 0; introAt = 0; introFull = false; } /* the Memorize page plays its opening every time you come to it */ if (v !== 'test') testRes = null; view = v; arg = a; menu = false; revShown = false; addOpen = false; render(); window.scrollTo(0, 0); }
 const hdr = (left, right) => el('div', { class: 'top' }, el('span', {}, left), right == null ? null : typeof right === 'string' ? el('span', {}, right) : right);
 const linkBtn = (t, fn) => el('button', { class: 'link', onclick: fn }, t);
@@ -436,7 +475,7 @@ const fld = (label, input) => el('label', { class: 'fld' }, el('span', { class: 
 async function render() {
   imgGen++;
   await loadTx(); await loadQuiz();
-  const V = { test: testView, wheel: wheelView, quiz: quizView, mem: memView, read: readView, review: reviewView, books: booksView, book: bookView, chap: chapView, lib: libView, libEdit: libEditView, libImport: libImportView, pray: prayView, req: reqView, cal: calView, stats: statsView, set: setView, lists: listsView, favs: favView }[view] || memView;
+  const V = { test: testView, wheel: wheelView, quiz: quizView, mem: memView, read: readView, review: reviewView, books: booksView, book: bookView, chap: chapView, lib: libView, kid: kidView, memd: memdView, libEdit: libEditView, libImport: libImportView, pray: prayView, req: reqView, cal: calView, stats: statsView, set: setView, lists: listsView, favs: favView }[view] || memView;
   const a = $('#app'); window.tickRead = null; window.onresize = null; window.railSync = null;
   const root = V(); if (view !== lastView) root.classList.add('anim'); lastView = view;
   a.replaceChildren(root);
@@ -458,12 +497,20 @@ async function render() {
 }
 
 // ---------- listen, fading words, backup ----------
-function speakBtn(text) { // the phone reads the verse aloud with its own built-in voice
+// The phone's own voices. iPhones come with plain ones; the much better "Enhanced" and "Premium"
+// voices are a free download in iPhone Settings, and the app picks them up automatically.
+const voiceList = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter(v => /^en(-|_|$)/i.test(v.lang));
+const voiceScore = v => (/premium/i.test(v.name) ? 40 : /enhanced|neural|natural/i.test(v.name) ? 30 : 0) + (/^(ava|zoe|evan|nathan|noelle|samantha|allison|susan|tom|daniel|serena|karen|joelle|google us english)/i.test(v.name) ? 6 : 0) + (/en[-_]us/i.test(v.lang) ? 3 : 0) + (v.localService ? 1 : 0);
+function bestVoice() { const L = voiceList(); return L.find(v => v.name === S.ui.voice) || L.slice().sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null; }
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { if (view === 'set') render(); }; // voice names arrive a moment after the app opens
+function speak(text) {
+  const ss = window.speechSynthesis; if (ss.speaking) { ss.cancel(); return; }
+  const u2 = new SpeechSynthesisUtterance(text), v = bestVoice(); if (v) { u2.voice = v; u2.lang = v.lang; } else u2.lang = 'en-US';
+  u2.rate = S.ui.rate || 0.92; ss.speak(u2);
+}
+function speakBtn(text) { // the phone reads the verse aloud
   if (!('speechSynthesis' in window) || !text) return null;
-  return el('button', { class: 'iconbtn spk', 'aria-label': 'Listen to the verse', onclick: e => {
-    const ss = window.speechSynthesis; if (ss.speaking) { ss.cancel(); return; }
-    const u2 = new SpeechSynthesisUtterance(text); u2.lang = 'en-US'; u2.rate = 0.92; ss.speak(u2);
-  } }, icon('spk', 20));
+  return el('button', { class: 'iconbtn spk', 'aria-label': 'Listen to the verse', onclick: () => speak(text) }, icon('spk', 20));
 }
 let fadeShow = false;
 function fadedVerse(ref, text, frac) { // hide a steady share of the words; tap to see them all
@@ -485,6 +532,65 @@ function backupNudge() { // about once a month, a reminder that everything lives
   return el('div', { class: 'nudge' }, el('div', { class: 'l' }, 'Back up your data'),
     el('p', { class: 'sm' }, (S.bk ? 'Last backup ' + diff(t, S.bk) + ' days ago. ' : 'No backup yet. ') + 'Everything is saved only on this phone. Save a backup file to Files or iCloud.'),
     el('div', { class: 'pair' }, el('button', { class: 'btn', onclick: () => { exportBackup(); render(); } }, 'BACK UP NOW'), el('button', { class: 'ghost', onclick: () => { S.bkLater = addDays(t, 7); save(); render(); } }, 'LATER')));
+}
+// ---------- your child's verse of the week (a new one every Sunday) ----------
+const sunOf = d => addDays(d, -new Date(d + 'T12:00:00').getDay());
+const kidNow = () => S.kid.wk.length ? S.kid.wk[S.kid.wk.length - 1] : null;
+let kidHide = false;
+function kidCard() {
+  const k = kidNow(), sun = sunOf(today()), who = S.kid.name || 'Your child', fresh = k && k.sun >= sun;
+  const box = el('div', { class: 'outline kid' }, el('div', { class: 'row' }, el('span', { class: 'l' }, who + '’s verse' + (k ? ' · week of ' + nice(k.sun) : '')), linkBtn(fresh ? 'CHANGE' : 'NEW VERSE', () => go('kid'))));
+  if (!k) { box.append(el('p', { class: 'sm' }, 'Add the verse your child is learning this week, and help them memorize it too.'), el('button', { class: 'ghost', onclick: () => go('kid') }, 'ADD THIS WEEK’S VERSE')); return box; }
+  const p = parse(k.ref), vt = p ? refText(p) : '';
+  if (!fresh) box.append(el('p', { class: 'sm' }, 'It’s a new week. Add this Sunday’s verse when you have it.'));
+  box.append(el('div', { class: 'row' }, el('div', { class: 'h s22' }, k.ref), speakBtn(vt)),
+    vt ? (kidHide ? fadedVerse(k.ref, vt, 0.6) : el('div', { class: 'v' }, vt)) : null,
+    el('button', { class: 'ghost', onclick: () => { kidHide = !kidHide; fadeShow = false; render(); } }, kidHide ? 'SHOW ALL WORDS' : 'PRACTICE TOGETHER: HIDE SOME WORDS'));
+  return box;
+}
+function kidView() {
+  const t = today(), sun = sunOf(t), k = kidNow(), p0 = k && k.sun >= sun ? parse(k.ref) : null;
+  const name = el('input', { class: 'in', maxlength: 40, placeholder: 'Child’s name', value: S.kid.name });
+  const dl = el('datalist', { id: 'bookl' }, BOOKS.map(b => el('option', { value: b.n })));
+  const bk = el('input', { class: 'in', list: 'bookl', placeholder: 'Type a book, e.g. Psalms', value: p0 ? p0.b : '', autocomplete: 'off' });
+  const ch = el('select', { class: 'in' }), v1 = el('select', { class: 'in' }), v2 = el('select', { class: 'in' }), pv = el('div', { class: 'v kidpv' });
+  const bookName = () => { const q = bk.value.trim().toLowerCase(); return q ? (BOOKS.find(b => b.n.toLowerCase() === q) || BOOKS.find(b => b.n.toLowerCase().startsWith(q)) || {}).n : undefined; };
+  const nv = (b, c) => { const t2 = b && chapterText(b, c); return t2 ? Math.max(...Object.keys(t2).map(Number)) : 0; };
+  const opts = (sel, from, to, keep) => { sel.replaceChildren(...Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => el('option', { value: String(from + i) }, String(from + i)))); if (keep && keep >= from && keep <= to) sel.value = String(keep); };
+  const show = () => { const b = bookName(); if (!b || !v1.value) { pv.textContent = ''; return; } pv.textContent = refText({ b, c: +ch.value, v1: +v1.value, v2: Math.max(+v1.value, +v2.value) }) || ''; };
+  const fillV = keep => { const b = bookName(), n = nv(b, +ch.value); opts(v1, 1, n, keep && keep[0]); opts(v2, +v1.value || 1, n, keep && keep[1]); show(); };
+  const fillC = keep => { const b = bookName(); opts(ch, 1, b ? BOOK[b].c : 0, keep && keep.c); fillV(keep && [keep.v1, keep.v2]); };
+  bk.oninput = () => fillC(); ch.onchange = () => fillV(); v1.onchange = () => { opts(v2, +v1.value, nv(bookName(), +ch.value)); show(); }; v2.onchange = show;
+  fillC(p0);
+  const saveIt = () => {
+    const b = bookName(); if (!b || !v1.value) { alert('Pick a book, chapter and verse.'); return; }
+    const a = +v1.value, z = Math.max(a, +v2.value), ref = b + ' ' + ch.value + ':' + a + (z > a ? '-' + z : '');
+    S.kid.name = name.value.trim().slice(0, 40);
+    if (S.kid.wk.length && S.kid.wk[S.kid.wk.length - 1].sun === sun) S.kid.wk[S.kid.wk.length - 1].ref = ref; else S.kid.wk.push({ ref, sun });
+    save(); go('mem');
+  };
+  return el('div', {}, hdr('Memorize', linkBtn('BACK', () => go('mem'))), el('h1', {}, 'Verse of the week'), dl,
+    fld('Child', name), fld('Book', bk), el('div', { class: 'pair' }, fld('Chapter', ch), fld('Verse', v1)), fld('Through verse (optional)', v2), pv,
+    el('button', { class: 'btn', onclick: saveIt }, 'SAVE FOR THE WEEK OF ' + nice(sun).toUpperCase()),
+    S.kid.wk.length ? el('div', { class: 'l sec' }, 'Past verses') : null,
+    S.kid.wk.slice().reverse().map(w => memRow(w.ref, 'Week of ' + nice(w.sun))));
+}
+// ---------- every verse you've memorized: tap one to read it again ----------
+const memOpen = {};
+function memRow(ref, note) {
+  const p = parse(ref), key = ref + '|' + note, open = !!memOpen[key], vt = p ? refText(p) : '';
+  return el('div', { class: 'mrow2' + (open ? ' open' : '') },
+    el('button', { class: 'mhead', 'aria-expanded': open ? 'true' : 'false', onclick: () => { memOpen[key] = !open; render(); } }, el('span', { class: 'grow' }, el('span', { class: 'h s16 blk2' }, ref), el('span', { class: 'sm blk2' }, note)), el('span', { class: 'chev' }, open ? '−' : '+')),
+    open ? el('div', { class: 'mbody' }, el('div', { class: 'v' }, vt || 'Text not loaded.'), el('div', { class: 'vact' }, speakBtn(vt))) : null);
+}
+let memSort = 'recent';
+function memdView() {
+  const all = Object.entries(S.done), order = r => { const p = parse(r); return p ? BOOK[p.b].i * 1e6 + p.c * 1e3 + p.v1 : 0; };
+  all.sort(memSort === 'recent' ? (a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0) : (a, b) => order(a[0]) - order(b[0]));
+  return el('div', {}, hdr('Memorize', linkBtn('BACK', () => go('mem'))), el('h1', {}, 'My verses'),
+    el('div', { class: 'l' }, all.length + ' memorized · tap one to read it again'),
+    seg([['recent', 'Newest first'], ['bible', 'Bible order']], memSort, k => { memSort = k; render(); }),
+    all.length ? all.map(([r, d]) => memRow(r, 'Memorized ' + nice(d))) : el('p', { class: 'sm' }, 'Verses you memorize will collect here.'));
 }
 // ---------- Memorize ----------
 let lastTab = '', introAt = 0, introFull = true; // full = first open: the tab icons and menu dots animate too
@@ -559,8 +665,10 @@ function memView() {
     w.append(el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Chapters'), el('div', { class: 'h s22' }, p.b + ' ' + p.c),
       henryBox(p.b, p.c)));
   }
+  w.append(kidCard());
   const nb = backupNudge(); if (nb) w.append(nb);
   if (due.length) w.append(el('div', { class: 'duebar' }, el('div', {}, el('div', { class: 'l dk' }, 'Due for review'), el('div', { class: 'h s22' }, due.length + ' verse' + (due.length > 1 ? 's' : ''))), el('button', { class: 'blk', onclick: () => go('review') }, 'START')));
+  w.append(el('button', { class: 'ghost mt myv', onclick: () => go('memd') }, 'MY MEMORIZED VERSES (' + Object.keys(S.done).length + ')'));
   return w;
 }
 function chapterBody(ch) {
@@ -713,6 +821,7 @@ function chapView() {
   const bk = arg.back, back = () => bk ? go(bk[0], bk[1]) : go('book', b), nav2 = n => go('chap', { b, c: n, back: bk });
   return el('div', {}, hdr(TR[S.tr], linkBtn('BACK', back)), el('h1', {}, k), el('div', { class: 'outline mhbox' }, henryBox(b, c)), chapterBody(chapterText(b, c)),
     el('button', { class: rd ? 'ghost' : 'btn', onclick: () => { if (rd) delete S.chRead[k]; else S.chRead[k] = 1; save(); render(); } }, rd ? 'MARKED READ · UNDO' : 'MARK CHAPTER READ'),
+    el('div', { class: 'outline mt' }, el('div', { class: 'l' }, 'Chapter quiz'), ...[quizLine({ b, c }, ['chap', { b, c, back: bk }])].flat()),
     el('div', { class: 'pair mt' }, el('button', { class: 'ghost', disabled: c <= 1, onclick: () => nav2(c - 1) }, '‹ CHAPTER ' + (c - 1 || '')),
       el('button', { class: 'ghost', disabled: c >= BOOK[b].c, onclick: () => nav2(c + 1) }, 'CHAPTER ' + (c < BOOK[b].c ? c + 1 : '') + ' ›')));
 }
@@ -733,20 +842,131 @@ function calView() {
 }
 
 // ---------- Stats ----------
+// ---------- daily habits: Bible reading (here or anywhere) and book reading (2+ chapters) ----------
+const habDays = h => { const s = new Set(Object.keys(S.hab[h])); if (h === 'bible') for (const [d, v] of Object.entries(S.rd)) if (v >= GOAL) s.add(d); return s; }; // reading 5 min in the app counts too
+const memDays = () => new Set(Object.entries(S.secs).filter(([, v]) => v >= GOAL).map(([d]) => d));
+function streaks(set) { // current run (today, or up to yesterday if today isn't done yet) and the longest ever
+  let cur = 0, d = today(); if (!set.has(d)) d = addDays(d, -1);
+  while (set.has(d)) { cur++; d = addDays(d, -1); }
+  let best = 0, run = 0, prev = '';
+  for (const x of [...set].sort()) { run = prev && addDays(prev, 1) === x ? run + 1 : 1; best = Math.max(best, run); prev = x; }
+  return { cur, best };
+}
+let habDate = '', habChart = 'bible';
+function habitsBox() {
+  const t = today(), d = isD(habDate) ? habDate : t;
+  const row = (h, name, note) => {
+    const on = h === 'bible' ? habDays('bible').has(d) : !!S.hab.book[d], auto = h === 'bible' && !S.hab.bible[d] && (S.rd[d] || 0) >= GOAL;
+    return el('button', { class: 'habit' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: () => { if (auto) return; if (S.hab[h][d]) delete S.hab[h][d]; else S.hab[h][d] = 1; save(); tick(); render(); } },
+      el('span', { class: 'hbox' }, on ? '\u2713' : ''), el('span', { class: 'grow' }, el('span', { class: 'h s16 blk2' }, name), el('span', { class: 'sm blk2' }, auto ? 'Counted from reading in the app' : note)));
+  };
+  const dIn = el('input', { class: 'in', type: 'date', value: d, max: t, onchange: () => { habDate = dIn.value; render(); } });
+  return [el('div', { class: 'row mt' }, el('span', { class: 'l' }, d === t ? 'Today' : nice(d)), el('label', { class: 'daypick' }, 'Other day', dIn)),
+    el('div', { class: 'habits2' }, row('bible', 'Bible', 'Here or anywhere'), row('book', 'Book', '2+ chapters'))];
+}
+function monthBars(set) { // days done in each of the last 12 months
+  const out = [], now = new Date();
+  for (let i = 11; i >= 0; i--) {
+    const m = new Date(now.getFullYear(), now.getMonth() - i, 1), key = m.getFullYear() + '-' + pad(m.getMonth() + 1);
+    let v = 0; for (const x of set) if (x.startsWith(key)) v++;
+    out.push({ t: 'JFMAMJJASOND'[m.getMonth()], v, hi: i === 0 });
+  }
+  return out;
+}
+function streakChart() { // current streak next to the longest ever, for each habit
+  const rows = [['Memorize', memDays()], ['Bible', habDays('bible')], ['Books', habDays('book')]].map(([n, s]) => [n, streaks(s)]);
+  const max = Math.max(1, ...rows.map(([, s]) => s.best)), W = 340, rh = 46, s = sv('svg', { viewBox: '0 0 ' + W + ' ' + (rows.length * rh + 4), class: 'chart', role: 'img', 'aria-label': rows.map(([n, x]) => n + ': current ' + x.cur + ' days, longest ' + x.best).join('; ') });
+  const txt = (x, y, t, cls, anchor = 'start') => { const e = sv('text', { x, y, class: cls, 'text-anchor': anchor }); e.textContent = t; s.append(e); };
+  rows.forEach(([n, x], i) => {
+    const y = i * rh, L = 76, bw = W - L - 34;
+    txt(0, y + 20, n.toUpperCase(), 'ringsm');
+    s.append(sv('rect', { x: L, y: y + 8, width: Math.max(2, x.best / max * bw), height: 12, fill: COL.pl }));
+    s.append(sv('rect', { x: L, y: y + 24, width: Math.max(x.cur ? 2 : 0, x.cur / max * bw), height: 12, fill: COL.or }));
+    txt(W, y + 18, String(x.best), 'ringsm', 'end'); txt(W, y + 34, String(x.cur), 'ringsm', 'end');
+  });
+  return [s, el('div', { class: 'legend2' }, el('span', {}, el('i', { class: 'sw1' }), 'Longest ever'), el('span', {}, el('i', { class: 'sw2' }), 'Current'))];
+}
+let statYear = 'all', statOpen = {}; // 'all' or a year like '2026'
+const inY = d => statYear === 'all' || (typeof d === 'string' && d.startsWith(statYear));
+function statYears() { // every year that has something in it, newest first
+  const ys = new Set([today().slice(0, 4)]), add = d => { if (isD(d)) ys.add(d.slice(0, 4)); };
+  [S.hab.bible, S.hab.book, S.secs, S.rd, S.done].forEach(o => Object.keys(o).forEach(add)); Object.values(S.done).forEach(add);
+  S.books.forEach(b => add(b.end)); return [...ys].sort().reverse();
+}
+function yearBars(set) { // days per year, oldest to newest
+  const ys = statYears().slice().reverse(), cur = today().slice(0, 4);
+  return ys.map(y => ({ t: "'" + y.slice(2), v: [...set].filter(d => d.startsWith(y)).length, hi: y === cur }));
+}
+function monthBarsY(set) { // Jan–Dec of the chosen year, or the last 12 months for all time
+  if (statYear === 'all') return monthBars(set);
+  const cm = today().slice(0, 7);
+  return Array.from({ length: 12 }, (_, i) => { const key = statYear + '-' + pad(i + 1); let v = 0; for (const x of set) if (x.startsWith(key)) v++; return { t: 'JFMAMJJASOND'[i], v, hi: key === cm }; });
+}
+function streakChartY() { // longest run inside the chosen year, and today's run
+  const f = s => statYear === 'all' ? s : new Set([...s].filter(inY));
+  const rows = [['Memorize', memDays()], ['Bible', habDays('bible')], ['Books', habDays('book')]].map(([n, s]) => [n, { best: streaks(f(s)).best, cur: streaks(s).cur }]);
+  const max = Math.max(1, ...rows.map(([, s]) => Math.max(s.best, s.cur))), W = 340, rh = 46, s = sv('svg', { viewBox: '0 0 ' + W + ' ' + (rows.length * rh + 4), class: 'chart', role: 'img', 'aria-label': rows.map(([n, x]) => n + ': longest ' + x.best + ', current ' + x.cur).join('; ') });
+  const txt = (x, y, t, cls, anchor = 'start') => { const e = sv('text', { x, y, class: cls, 'text-anchor': anchor }); e.textContent = t; s.append(e); };
+  rows.forEach(([n, x], i) => {
+    const y = i * rh, L = 76, bw = W - L - 34;
+    txt(0, y + 20, n.toUpperCase(), 'ringsm');
+    s.append(sv('rect', { x: L, y: y + 8, width: Math.max(2, x.best / max * bw), height: 12, fill: COL.pl }));
+    s.append(sv('rect', { x: L, y: y + 24, width: Math.max(x.cur ? 2 : 0, x.cur / max * bw), height: 12, fill: COL.or }));
+    txt(W, y + 18, String(x.best), 'ringsm', 'end'); txt(W, y + 34, String(x.cur), 'ringsm', 'end');
+  });
+  return [s, el('div', { class: 'legend2' }, el('span', {}, el('i', { class: 'sw1' }), statYear === 'all' ? 'Longest ever' : 'Longest in ' + statYear), el('span', {}, el('i', { class: 'sw2' }), 'Current'))];
+}
+function catBars(list, onTap) {
+  const cats = CATS.map(k => [k, list.filter(b => b.cg === k).length]).filter(([, n]) => n), cmax = Math.max(1, ...cats.map(([, n]) => n));
+  if (!cats.length) return el('p', { class: 'l' }, 'None yet.');
+  return el('div', { class: 'cats' }, cats.map(([k, n]) => el('button', { class: 'catrow', onclick: onTap }, el('span', { class: 'cn' }, k), el('span', { class: 'cbar' }, el('i', { style: 'width:' + (n / cmax * 100) + '%' })), el('span', { class: 'cc' }, String(n)))));
+}
+function libProgress(compact) { // how much of the books you own you've read
+  const own = S.books.filter(b => b.own === 'owned'), rd = own.filter(b => b.st === 'read'), pct = own.length ? Math.round(rd.length / own.length * 100) : 0;
+  const pT = own.reduce((a, b) => a + (b.pages || 0), 0), pR = rd.reduce((a, b) => a + (b.pages || 0), 0);
+  return el('div', { class: 'libprog' + (compact ? ' compact' : '') }, el('div', { class: 'row' }, el('span', { class: 'l' }, 'Library read'), el('span', { class: 'h s22' }, pct + '%')),
+    el('div', { class: 'ratio slim2' }, el('i', { style: 'width:' + pct + '%' })),
+    el('div', { class: 'sm' }, rd.length + ' of ' + own.length + ' books' + (pT ? ' · ' + num(pR) + ' of ' + num(pT) + ' pages' : '')));
+}
 function statsView() {
-  const m = mem(), tot = Object.values(S.secs).reduce((a, b) => a + b, 0), q = S.quiz;
-  const B = S.books, readB = B.filter(b => b.st === 'read'), chr = B.filter(b => b.cat === 'christian').length, oth = B.length - chr;
-  const rated = B.filter(b => b.rating != null), avg = rated.length ? (rated.reduce((a, b) => a + b.rating, 0) / rated.length).toFixed(1) : '0.0';
-  return el('div', {}, hdr('Stats', null), el('div', { class: 'l mt' }, 'Time memorizing'), el('div', { class: 'big' }, hm(tot)),
-    el('div', { class: 'row l' }, el('span', {}, 'Streak: ' + streak() + ' days'), el('span', {}, 'Goal: 5 min / day')),
-    el('div', { class: 'l sec' }, 'Verses · ' + num(m.v) + ' memorized'), bookCircle(m),
-    el('div', { class: 'l sec' }, 'Chapters (1,189)'), chapterRing(m), legend(),
-    el('div', { class: 'l sec' }, 'Quiz'), el('div', { class: 'tiles t3' }, tile('Answered', String(q.a)), tile('Right', String(q.r)), tile('Wrong', String(q.w), 'or')),
-    el('div', { class: 'l sec' }, 'Review'), el('div', { class: 'tiles t3' }, tile('Entries', String(Object.keys(S.done).length)), tile('Knew it', String(S.rvc.k)), tile('Help', String(S.rvc.h))),
-    el('div', { class: 'l sec' }, 'Reading'), el('div', { class: 'ratio' }, el('i', { style: 'width:' + (B.length ? chr / B.length * 100 : 0) + '%' })),
-    el('div', { class: 'l' }, 'Christian : Other · ' + chr + ' / ' + oth),
-    el('div', { class: 'tiles t2' }, tile('Books read', String(readB.length)), tile('Pages', num(readB.reduce((a, b) => a + (b.pages || 0), 0))),
-      tile('Chapters', num(readB.reduce((a, b) => a + (b.chapters || 0), 0))), tile('Avg rating', avg + '/10')));
+  const m = mem(), q = S.quiz, Y = statYear, cy = today().slice(0, 4), lbl = Y === 'all' ? 'all time' : Y;
+  const tot = Object.entries(S.secs).filter(([d]) => inY(d)).reduce((a, [, v]) => a + v, 0);
+  const B = S.books, readAll = B.filter(b => b.st === 'read'), readB = Y === 'all' ? readAll : readAll.filter(b => inY(b.end)), undated = readAll.filter(b => !b.end).length;
+  const rated = readB.filter(b => b.rating != null), avg = rated.length ? (rated.reduce((a, b) => a + b.rating, 0) / rated.length).toFixed(1) : '–';
+  const chr = B.filter(b => b.cat === 'christian').length, oth = B.length - chr;
+  const hs = habDays(habChart), hsY = [...hs].filter(inY).length, memY = Object.values(S.done).filter(inY).length;
+  const years = statYears(), toLib = () => { S.ui.sort = 'category'; S.ui.f = 'read'; save(); go('lib'); };
+  const open = statOpen;
+  const sec = (key, title, summary, body) => { const on = !!open[key]; return el('div', { class: 'ssec' + (on ? ' open' : '') },
+    el('button', { class: 'shead', 'aria-expanded': on ? 'true' : 'false', onclick: () => { open[key] = !on; render(); } }, el('span', { class: 'grow' }, el('span', { class: 'l blk2' }, title), el('span', { class: 'h s18 blk2' }, summary)), el('span', { class: 'chev' }, on ? '−' : '+')),
+    on ? el('div', { class: 'sbody' }, body()) : null); };
+  const st = { m: streaks(memDays()), b: streaks(habDays('bible')), k: streaks(habDays('book')) };
+  return el('div', {}, hdr('Stats', null), el('h1', { class: 'h1sm' }, 'Stats'), ...habitsBox(),
+    el('div', { class: 'yearbar' }, el('div', { class: 'chips2' }, [['all', 'All time'], ...years.map(y => [y, y])].map(([k, n]) => el('button', { class: 'chip' + (Y === k ? ' on' : ''), 'aria-pressed': Y === k ? 'true' : 'false', onclick: () => { statYear = k; render(); } }, n)))),
+    sec('days', 'Daily reading · ' + lbl, num([...habDays('bible')].filter(inY).length) + ' Bible days · ' + num([...habDays('book')].filter(inY).length) + ' book days', () => [
+      seg([['bible', 'Bible'], ['book', 'Books']], habChart, k => { habChart = k; render(); }),
+      el('div', { class: 'l mt' }, Y === 'all' ? 'Days each month (last 12 months)' : 'Days each month in ' + Y),
+      barChart(monthBarsY(hs), 'Days of reading each month', 'Nothing checked off yet.'),
+      el('div', { class: 'l' }, (Y === 'all' || Y === cy ? 'Orange = this month · ' : '') + hsY + ' days ' + (Y === 'all' ? 'in all' : 'in ' + Y)),
+      Y === 'all' && years.length > 1 ? [el('div', { class: 'l sec' }, 'Days each year'), barChart(yearBars(hs), 'Days each year', 'Nothing yet.')] : null]),
+    sec('streak', 'Streaks · days in a row', 'Bible ' + st.b.cur + ' · Books ' + st.k.cur + ' · Memorize ' + st.m.cur, () => streakChartY()),
+    sec('books', 'Books read · ' + lbl, readB.length + ' books · ' + num(readB.reduce((a, b) => a + (b.pages || 0), 0)) + ' pages', () => [
+      el('div', { class: 'tiles t2' }, tile('Books', String(readB.length)), tile('Pages', num(readB.reduce((a, b) => a + (b.pages || 0), 0))),
+        tile('Chapters', num(readB.reduce((a, b) => a + (b.chapters || 0), 0))), tile('Avg rating', avg + (rated.length ? '/10' : ''))),
+      Y !== 'all' && undated ? el('p', { class: 'l' }, undated + ' books marked read without a finish date only count under All time.') : null,
+      el('div', { class: 'l sec' }, 'By category'), catBars(readB, toLib),
+      Y === 'all' && years.length > 1 ? [el('div', { class: 'l sec' }, 'Books finished each year'), barChart(statYears().slice().reverse().map(y => ({ t: "'" + y.slice(2), v: readAll.filter(b => (b.end || '').startsWith(y)).length, hi: y === cy })), 'Books finished each year', 'No finish dates yet.')] : null]),
+    sec('lib', 'Your library', (() => { const own = B.filter(b => b.own === 'owned'); return (own.length ? Math.round(own.filter(b => b.st === 'read').length / own.length * 100) : 0) + '% read · ' + own.length + ' books'; })(), () => [
+      libProgress(), el('div', { class: 'l sec' }, 'By category · books you own'), catBars(B.filter(b => b.own === 'owned'), () => { S.ui.sort = 'category'; S.ui.f = 'all'; save(); go('lib'); }),
+      el('div', { class: 'l' }, 'Christian : Other · ' + chr + ' / ' + oth)]),
+    sec('mem', 'Memorizing · ' + lbl, (Y === 'all' ? m.v : memY) + ' verses · ' + hm(tot), () => [
+      el('div', { class: 'tiles t2' }, tile('Time', hm(tot)), tile('Verses memorized', String(Y === 'all' ? m.v : memY))),
+      el('div', { class: 'row l' }, el('span', {}, 'Streak: ' + streak() + ' days'), el('span', {}, 'Goal: 5 min / day'))]),
+    sec('bible', 'The Bible · all time', num(m.v) + ' verses · ' + Object.keys(S.chRead).length + ' chapters read', () => [
+      el('div', { class: 'l' }, 'Verses memorized by book'), bookCircle(m), el('div', { class: 'l sec' }, 'Chapters (1,189)'), chapterRing(m), legend()]),
+    sec('quiz', 'Quiz & review · all time', q.a + ' answered · ' + (q.a ? Math.round(q.r / q.a * 100) : 0) + '% right', () => [
+      el('div', { class: 'tiles t3' }, tile('Answered', String(q.a)), tile('Right', String(q.r)), tile('Wrong', String(q.w), 'or')),
+      el('div', { class: 'l sec' }, 'Review'), el('div', { class: 'tiles t3' }, tile('Entries', String(Object.keys(S.done).length)), tile('Knew it', String(S.rvc.k)), tile('Help', String(S.rvc.h)))]));
 }
 
 // ---------- Library ----------
@@ -776,11 +996,12 @@ function photoToCover(file) { // crop the middle to a 2:3 book shape, 300 x 450,
 const coverUrl = b => b.ph && PH[b.id] ? PH[b.id] : b.cover ? 'https://covers.openlibrary.org/b/id/' + b.cover + '-M.jpg' : '';
 async function lookupCover(b) {
   const by = b.author && !/^(phaidon|tyndale|holman|thomas nelson|eerdmans|reader's digest|national geographic|brompton|alabaster|popular mechanics|publications international|amg publishers|serendipity|leisure arts|entrepreneur press|tolle lege press|encyclopaedia britannica)$/i.test(b.author) ? '&author=' + encodeURIComponent(b.author.split(/ & | and | with /)[0]) : '';
-  const r = await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i,number_of_pages_median&title=' + encodeURIComponent(b.title.replace(/\(.*?\)/g, '').trim()) + by, { referrerPolicy: 'no-referrer' });
+  const r = await fetch('https://openlibrary.org/search.json?limit=1&fields=cover_i,number_of_pages_median,subject&title=' + encodeURIComponent(b.title.replace(/\(.*?\)/g, '').trim()) + by, { referrerPolicy: 'no-referrer' });
   if (!r.ok) throw new Error('lookup');
   const d = await r.json(), doc = d && d.docs && d.docs[0], id = doc && doc.cover_i, pg = doc && doc.number_of_pages_median;
   if (b.cover == null || b.cover === 0) b.cover = Number.isInteger(id) && id > 0 ? id : 0;
   if (b.pages == null && Number.isInteger(pg) && pg > 0 && pg < 20000) b.pages = pg; // page count rides along with the cover
+  if (!b.cgU && !b.subject && doc && Array.isArray(doc.subject)) { const g = guessCat(b.cat, '', doc.subject.slice(0, 25).join(' | ')); if (g !== 'Other') { b.cg = g; b.cat = CHRISTIAN_CATS.has(g) ? 'christian' : 'other'; } }
   b.pgL = 1;
 }
 const needsLookup = b => b.cover == null || (b.pages == null && !b.pgL);
@@ -842,9 +1063,10 @@ function libView() {
   const byT = (a, b) => cmp(tKey(a.title), tKey(b.title));
   const last = (x, y) => (!x) - (!y);
   items.sort(u.sort === 'author' ? (a, b) => last(a.author, b.author) || cmp(lastName(a.author), lastName(b.author)) || cmp(a.author, b.author) || byT(a, b)
+    : u.sort === 'category' ? (a, b) => CATS.indexOf(a.cg) - CATS.indexOf(b.cg) || byT(a, b)
     : u.sort === 'subject' ? (a, b) => last(a.subject, b.subject) || cmp(a.subject, b.subject) || byT(a, b)
       : u.sort === 'date' ? (a, b) => ((b.end || b.start || b.added) > (a.end || a.start || a.added) ? 1 : -1) : byT);
-  const groupOf = b => u.sort === 'subject' ? (b.subject || 'No subject') : u.sort === 'author' ? (b.author || 'Unknown author') : null;
+  const groupOf = b => u.sort === 'category' ? b.cg : u.sort === 'subject' ? (b.subject || 'No subject') : u.sort === 'author' ? (b.author || 'Unknown author') : null;
   const gcount = {}; for (const b of items) { const g = groupOf(b); if (g) gcount[g] = (gcount[g] || 0) + 1; } // titles under each author or subject
   const set = (k, v) => { u[k] = v; save(); render(); };
   const search = el('input', { type: 'search', class: 'in', id: 'libq', placeholder: 'Store check: type a title', 'aria-label': 'Store check: search a title', value: libQ, oninput: e => { libQ = e.target.value; const pos = e.target.selectionStart; render().then(() => { const s = $('#libq'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); } });
@@ -859,7 +1081,7 @@ function libView() {
   w.append(el('div', { class: 'tabs2' }, [['owned', 'Owned'], ['wish', 'Wish list']].map(([k, n]) => el('button', { class: 'tab2' + (u.lib === k ? ' on' : ''), 'aria-pressed': u.lib === k ? 'true' : 'false', onclick: () => set('lib', k) }, n + ' ' + B.filter(b => b.own === k).length)),
     el('span', { class: 'ratiomini', title: 'Christian : Other' }, el('span', { class: 'ratio2' }, el('i', { style: 'width:' + (B.length ? chr / B.length * 100 : 0) + '%' })), chr + ':' + (B.length - chr))));
   // one line of dropdowns
-  const names = { sort: { az: 'A–Z', author: 'Author', subject: 'Subject', date: 'Date' }, view: { covers: 'Covers', titles: 'Titles', detail: 'Detail' }, f: { all: 'All', reading: 'Reading', read: 'Read', lent: 'Lent out' }, cov: { dark: 'Dark', light: 'Light' } };
+  const names = { sort: { az: 'A–Z', author: 'Author', category: 'Category', subject: 'Subject', date: 'Date' }, view: { covers: 'Covers', titles: 'Titles', detail: 'Detail' }, f: { all: 'All', reading: 'Reading', read: 'Read', lent: 'Lent out' }, cov: { dark: 'Dark', light: 'Light' } };
   const dd = (key, label, extra) => {
     const open = libMenu === key, menu = open ? el('div', { class: 'ddmenu', role: 'menu' },
       Object.entries(names[key === 'covers' ? 'cov' : key]).map(([k, n]) => el('button', { role: 'menuitemradio', 'aria-checked': u[key === 'covers' ? 'cov' : key] === k ? 'true' : 'false', class: u[key === 'covers' ? 'cov' : key] === k ? 'on' : '', onclick: () => { libMenu = null; set(key === 'covers' ? 'cov' : key, k); } }, (key === 'covers' ? 'Tone: ' : '') + n)), extra || null) : null;
@@ -867,11 +1089,12 @@ function libView() {
       label + ' ▾'), menu);
   };
   const findB = missing && !coverJob ? el('button', { class: 'ddx', onclick: () => { libMenu = null; if (confirm('Look up covers and page counts for ' + missing + ' books on Open Library? This sends each title and author to openlibrary.org.')) findCovers(); else render(); } }, 'Find covers & pages (' + missing + ')') : null;
+  if (!wish && !q) w.append(libProgress(true));
   w.append(el('div', { class: 'ddrow' }, dd('sort', 'Sort'), dd('view', 'View'), wish ? null : dd('f', 'Show'), dd('covers', 'Covers', findB)));
   if (coverJob) w.append(el('div', { class: 'l mt' }, 'Finding covers & pages… ' + coverJob.done + ' of ' + coverJob.n));
   // currently reading: one compact row each
   const reading = S.books.filter(b => b.own === 'owned' && b.st === 'reading');
-  if (!q && !wish) for (const b of reading.slice(0, 2)) w.append(el('button', { class: 'readrow', onclick: () => go('libEdit', b.id) }, el('span', { class: 'cvthumb sm28' }, coverEl(b, 'dark')),
+  if (!q && !wish) for (const b of reading) w.append(el('button', { class: 'readrow', onclick: () => go('libEdit', b.id) }, el('span', { class: 'cvthumb sm28' }, coverEl(b, 'dark')),
     el('span', { class: 'grow' }, el('span', { class: 'l blk2' }, 'Reading · day ' + (b.start ? diff(today(), b.start) + 1 : '–')), el('span', { class: 'h s16 blk2' }, b.title),
       b.pages ? el('span', { class: 'ratio slim blk2' }, el('i', { style: 'width:' + Math.min(100, (b.pg || 0) / b.pages * 100) + '%' })) : null),
     el('span', { class: 'sm' }, 'p. ' + (b.pg ?? 0) + (b.pages ? '/' + b.pages : ''))));
@@ -893,19 +1116,20 @@ function libView() {
     } else if (u.view === 'titles') body.append(el('button', { class: 'trow' + (sub ? ' subrow' : ''), onclick: open(b) }, el('span', { class: sub ? 'subt' : 'h s16' }, b.title), b.lent ? el('span', { class: 'lenttag' }, 'Lent') : null, rating(b)));
     else body.append(el('div', { class: 'bk' }, el('button', { class: 'bkmain', onclick: open(b) }, el('span', { class: 'cvthumb' }, coverEl(b, i % 2 ? 'light' : 'dark')),
       el('span', { class: 'grow' }, el('span', { class: 'h s18 blk2' + (sub ? ' subt' : '') }, b.title),
-        el('span', { class: 'sm blk2' }, [sub ? '' : b.author, b.cat === 'christian' ? 'Christian' : 'Other', b.subject].filter(Boolean).join(' · ')),
+        el('span', { class: 'sm blk2' }, [sub ? '' : b.author, u.sort === 'category' ? '' : b.cg, b.subject !== b.cg ? b.subject : ''].filter(Boolean).join(' · ')),
         !wish && (b.start || b.end) ? el('span', { class: 'sm blk2' }, (b.start ? nice(b.start) : '…') + ' to ' + (b.end ? nice(b.end) : '…') + (days(b) ? ' · ' + days(b) + ' days' : '')) : null,
         !wish ? el('span', { class: 'sm blk2' }, { not: 'Not started', reading: 'Reading', read: 'Read' }[b.st]) : null,
         b.lent ? el('span', { class: 'lenttag blk2' }, 'Lent to ' + b.lent + (b.lentOn ? ' · ' + nice(b.lentOn) + ' (' + diff(today(), b.lentOn) + ' days)' : '')) : null)),
       wish ? el('button', { class: 'own', onclick: () => { b.own = 'owned'; save(); render(); } }, 'I OWN IT') : rating(b)));
   });
-  w.append(body);
-  if (sub && Object.keys(anchors).length > 1) w.append(azRail(anchors, body));
+  if (u.f === 'reading' && !q && !wish) { if (!reading.length) w.append(el('p', { class: 'sm mt' }, 'Nothing marked as reading. Open a book and set its status to Reading.')); } // the rows above are the list
+  else w.append(body);
+  if (sub && body.isConnected !== undefined && w.contains(body) && Object.keys(anchors).length > 1) w.append(azRail(anchors, body));
   return w;
 }
 function libEditView() {
   const orig = S.books.find(x => x.id === arg), isNew = !orig;
-  const b = { ...(orig || { title: '', author: '', own: S.ui.lib, st: 'not', start: '', end: '', rating: null, cat: 'christian', pages: null, chapters: null, subject: '', notes: '', pg: null }) };
+  const b = { ...(orig || { title: '', author: '', own: S.ui.lib, st: 'not', start: '', end: '', rating: null, cat: 'christian', cg: 'Christian', pages: null, chapters: null, subject: '', notes: '', pg: null }) };
   const F = {
     title: el('input', { class: 'in', value: b.title, maxlength: 200, placeholder: 'Type a title' }),
     author: el('input', { class: 'in', value: b.author, maxlength: 120 }),
@@ -924,7 +1148,7 @@ function libEditView() {
   const err = el('p', { class: 'err', role: 'alert' });
   const saveB = () => {
     const v = k => F[k].value, n = k => v(k) === '' ? null : +v(k);
-    const c = cleanBook({ ...b, title: v('title'), author: v('author'), start: v('start'), end: v('end'), pages: n('pages'), pg: n('pg'), lent: F.lent.value.trim().slice(0, 60), lentOn: F.lent.value.trim() ? (isD(F.lentOn.value) ? F.lentOn.value : today()) : '', chapters: n('chapters'), subject: v('subject'), notes: v('notes') });
+    const c = cleanBook({ ...b, cg: isNew && !b.cgU ? undefined : b.cg, title: v('title'), author: v('author'), start: v('start'), end: v('end'), pages: n('pages'), pg: n('pg'), lent: F.lent.value.trim().slice(0, 60), lentOn: F.lent.value.trim() ? (isD(F.lentOn.value) ? F.lentOn.value : today()) : '', chapters: n('chapters'), subject: v('subject'), notes: v('notes') });
     if (!c) { err.textContent = 'A title is needed.'; return; }
     if (c.end && c.start && c.end < c.start) { err.textContent = 'Finished date is before the started date.'; return; }
     if (isNew) S.books.push(c); else S.books[S.books.indexOf(orig)] = c;
@@ -942,7 +1166,7 @@ function libEditView() {
     fld('Current page', F.pg),
     el('div', { class: 'pair' }, fld('Lent to', F.lent), fld('On', F.lentOn)),
     !isNew && b.lent ? el('button', { class: 'chip mt0', onclick: () => { orig.lent = ''; orig.lentOn = ''; save(); render(); } }, 'Got it back') : null,
-    el('div', { class: 'l sec' }, 'Type'), segLocal([['christian', 'Christian'], ['other', 'Other']], () => b.cat, k => b.cat = k),
+    el('div', { class: 'l sec' }, 'Category'), (() => { const s = el('select', { class: 'in', onchange: () => { b.cg = s.value; b.cgU = 1; b.cat = CHRISTIAN_CATS.has(s.value) ? 'christian' : 'other'; } }, CATS.map(k => el('option', { value: k }, k))); s.value = b.cg || guessCat(b.cat, b.subject); return s; })(),
     el('div', { class: 'l sec' }, 'Status'), segLocal([['reading', 'Reading'], ['read', 'Read'], ['not', 'Not started']], () => b.st, k => b.st = k),
     el('div', { class: 'l sec' }, 'Library'), segLocal([['owned', 'Owned'], ['wish', 'Wish list']], () => b.own, k => b.own = k),
     el('div', { class: 'pair mt' }, fld('Started', F.start), fld('Finished', F.end)),
@@ -1002,8 +1226,8 @@ function libImportView() {
 }
 
 // ---------- Prayer ----------
-function barChart(bars, label) { // bars: [{t, v, hi}]
-  if (!bars.some(b => b.v)) return el('p', { class: 'l' }, 'No prayer time logged yet.');
+function barChart(bars, label, empty = 'No prayer time logged yet.') { // bars: [{t, v, hi}]
+  if (!bars.some(b => b.v)) return el('p', { class: 'l' }, empty);
   const n = bars.length, max = Math.max(1, ...bars.map(b => b.v)), W = 340, H = 90, cw = W / n, bw = Math.min(22, cw - 6);
   const s = sv('svg', { viewBox: '0 0 ' + W + ' ' + (H + 30), class: 'chart', role: 'img', 'aria-label': label });
   bars.forEach((b, i) => {
@@ -1173,6 +1397,15 @@ function setView() {
       el('p', { class: 'sm' }, 'Backups include your library and prayer list and are not encrypted.')),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Quiz difficulty'), seg([['easy', 'Easy'], ['hard', 'Hard']], S.qmode, k => { S.qmode = k; save(); render(); }),
       el('p', { class: 'sm mt' }, S.qmode === 'hard' ? 'Hard: answer in your head first, then reveal the choices.' : 'Easy: the four choices are shown with the question.')),
+    (() => { // the reading voice
+      const L = voiceList().slice().sort((a, b) => voiceScore(b) - voiceScore(a)), cur = bestVoice();
+      const sel = el('select', { class: 'in', onchange: () => { S.ui.voice = sel.value; save(); } }, L.length ? L.map(v => el('option', { value: v.name }, v.name + (/premium/i.test(v.name) ? ' \u00b7 best' : /enhanced/i.test(v.name) ? ' \u00b7 better' : ''))) : el('option', { value: '' }, 'No voices found'));
+      if (cur) sel.value = cur.name;
+      return el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Reading voice'), sel,
+        el('div', { class: 'pair' }, seg([[0.8, 'Slower'], [0.92, 'Normal'], [1.05, 'Faster']], S.ui.rate || 0.92, k => { S.ui.rate = k; save(); render(); })),
+        el('button', { class: 'ghost', onclick: () => speak(refText(parse('Psalms 23:1')) || 'This is how the reading voice sounds.') }, 'PLAY A SAMPLE'),
+        el('p', { class: 'sm' }, 'For a much more natural voice on iPhone: open Settings, then Accessibility, then Spoken Content, then Voices, then English. Download a voice marked Enhanced or Premium (free). Ava, Zoe and Evan are good ones. Then pick it here.'));
+    })(),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Fading words (memorize page)'), seg([[true, 'On'], [false, 'Off']], S.ui.fade, k => { S.ui.fade = k; save(); render(); }),
       el('p', { class: 'sm' }, 'Each day of a verse, more of its words fade out so you have to recall them.')),
     el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Memory test: words needed to pass'), seg([[60, '60%'], [75, '75%'], [90, '90%']], S.ui.pass, k => { S.ui.pass = k; save(); render(); })),
@@ -1192,7 +1425,7 @@ function setView() {
 // quiz questions are built by tools/build_quiz.py (Bible Quizzers, plus labeled AI-written ones), then merged per book by tools/build_books.py.
 let QZ, qz = null; const QB = {}; // QZ: question counts per chapter; QB: each book's questions, loaded only when needed
 async function loadQuiz() {
-  if (QZ === undefined && (view === 'quiz' || view === 'mem')) { try { QZ = await jget('data/quiz-index.json'); if (!QZ || typeof QZ.counts !== 'object') QZ = null; } catch { QZ = null; } }
+  if (QZ === undefined && (view === 'quiz' || view === 'mem' || view === 'chap')) { try { QZ = await jget('data/quiz-index.json'); if (!QZ || typeof QZ.counts !== 'object') QZ = null; } catch { QZ = null; } }
   if (view === 'quiz' && arg && BOOK[arg.b] && QB[arg.b] === undefined) { try { const d = await bookData(arg.b); QB[arg.b] = d && d.quiz && typeof d.quiz.chapters === 'object' ? d.quiz.chapters : null; } catch { QB[arg.b] = null; } }
 }
 const qOk = q => q && typeof q.q === 'string' && Array.isArray(q.c) && q.c.length >= 2 && q.c.length <= 6 && q.c.every(x => typeof x === 'string') && Number.isInteger(q.a) && q.a >= 0 && q.a < q.c.length;
@@ -1202,25 +1435,26 @@ function quizPool(b, c) { // up to 10 questions from this chapter only; fewer if
   const all = (QB[b][b + ' ' + c] || []).filter(qOk).map(q => ({ ...q, ch: c }));
   return mix(mix(all.filter(q => !q.ai)).concat(mix(all.filter(q => q.ai))).slice(0, 10)); // human-written first, AI-written only to fill up
 }
-function quizLine(p) {
+function quizLine(p, back) {
   const k = p.b + ' ' + p.c, last = S.qlog[k];
   if (!QZ) return el('p', { class: 'sm' }, 'Chapter quiz: the question files are not on the site yet.');
   const n = Math.min(10, QZ.counts[k] || 0), nai = (QZ.ai || {})[k] || 0;
   if (!n) return el('p', { class: 'sm' }, 'No human-written quiz questions exist for ' + k + ' yet.');
   return [el('p', { class: 'sm' }, last ? 'Last quiz: ' + last.r + ' / ' + last.n + ' on ' + nice(last.d) + '.' : n + '-question chapter quiz' + ' · ' + S.qmode.toUpperCase() + ' mode.' + (nai ? ' Includes AI-written questions.' : '')),
-    el('button', { class: last ? 'ghost' : 'btn', onclick: () => { qz = null; go('quiz', { b: p.b, c: p.c }); } }, last ? 'RETAKE QUIZ' : 'TAKE CHAPTER QUIZ')];
+    el('button', { class: last ? 'ghost' : 'btn', onclick: () => { qz = null; go('quiz', { b: p.b, c: p.c, back }); } }, last ? 'RETAKE QUIZ' : 'TAKE CHAPTER QUIZ')];
 }
+const quizBack = () => arg && arg.back ? go(arg.back[0], arg.back[1]) : go('mem'); // back to the chapter you were reading, or Memorize
 function quizView() {
   const { b, c } = arg || {}; if (!BOOK[b]) return memView();
   const key = b + ' ' + c;
   if (!qz || qz.key !== key) qz = { key, items: quizPool(b, c), i: 0, pick: -1, checked: false, shown: false, right: 0 };
   const Q = qz, n = Q.items.length;
   const head2 = hdr('Chapter quiz · ' + key, linkBtn(S.qmode.toUpperCase(), () => { S.qmode = S.qmode === 'easy' ? 'hard' : 'easy'; save(); render(); }));
-  if (!n) return el('div', {}, head2, el('h1', {}, 'No questions'), el('p', {}, 'There are no quiz questions for this chapter yet.'), el('button', { class: 'btn', onclick: () => go('mem') }, 'BACK'));
+  if (!n) return el('div', {}, head2, el('h1', {}, 'No questions'), el('p', {}, 'There are no quiz questions for this chapter yet.'), el('button', { class: 'btn', onclick: () => quizBack() }, 'BACK'));
   if (Q.i >= n) {
     return el('div', {}, head2, el('div', { class: 'l mt' }, 'Finished'), el('div', { class: 'big' }, Q.right + ' / ' + n),
       el('p', {}, Q.right === n ? 'Every answer right.' : 'Read the chapter again and retake the quiz any time.'),
-      el('button', { class: 'btn', onclick: () => { qz = null; go('mem'); } }, 'DONE'),
+      el('button', { class: 'btn', onclick: () => { qz = null; quizBack(); } }, 'DONE'),
       el('button', { class: 'ghost', onclick: () => { qz = null; render(); } }, 'RETAKE'));
   }
   const q = Q.items[Q.i], hide = S.qmode === 'hard' && !Q.shown;
