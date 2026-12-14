@@ -2,7 +2,7 @@
 // Logos Memory v0.3. All progress is stored on this device only.
 // Safety: no user text is ever rendered as HTML (no innerHTML anywhere); everything is built with DOM nodes.
 
-const VERSION = '0.6.1';
+const VERSION = '0.6.3';
 const KEY = 'logos-memory-v1';          // same storage key as v0.1, so existing progress carries over
 const GOAL = 300;                        // 5 minutes, in seconds
 const TOTAL = 31102;                     // verse counter total (open decision: fixed vs. computed from the text)
@@ -67,7 +67,7 @@ const fmt = p => p.b + ' ' + p.c + ':' + p.v1 + (p.v2 > p.v1 ? '-' + p.v2 : '');
 const def = () => ({
   v: 3, tr: 'web', list: 'christian-identity', cur: null,
   done: {}, rv: {}, rvc: { k: 0, h: 0 }, secs: {}, rd: {}, chRead: {}, fav: {}, mine: [], picks: {},
-  books: [], pray: { log: {}, req: [], ch: [] }, bk: '', bkLater: '', hab: { bible: {}, book: {} }, kid: { name: '', wk: [] }, serm: [], subj: [], quiz: { a: 0, r: 0, w: 0 }, qmode: 'easy', qlog: {}, pop: 0,
+  books: [], pray: { log: {}, req: [], ch: [] }, bk: '', bkLater: '', hab: { bible: {}, book: {} }, kids: [], serm: [], subj: [], quiz: { a: 0, r: 0, w: 0 }, qmode: 'easy', qlog: {}, pop: 0,
   ui: { v6: 1, lib: 'owned', sort: 'az', view: 'detail', f: 'reading', cov: 'dark', snd: true, pass: 75, popf: 'some', fade: true, voice: '', rate: 0.92 }
 });
 const ent = (x, max = 40000) => x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(x).filter(([k]) => k !== '__proto__').slice(0, max) : [];
@@ -145,10 +145,14 @@ function clean(r) {
     if (Array.isArray(r.pray.ch)) for (const h of r.pray.ch.slice(0, 500)) { const name = h && str(h.name, 120).trim(); if (name) o.pray.ch.push({ id: /^[0-9a-f]{12}$/.test(h.id) ? h.id : uid(), name, city: str(h.city, 120).trim(), pastor: str(h.pastor, 120).trim() }); }
   }
   if (r.hab && typeof r.hab === 'object') for (const h of ['bible', 'book']) for (const [d, v] of ent(r.hab[h])) if (isD(d) && v) o.hab[h][d] = 1; // days you checked off
-  if (r.kid && typeof r.kid === 'object') {
-    o.kid.name = str(r.kid.name, 40).trim();
-    if (Array.isArray(r.kid.wk)) for (const w of r.kid.wk.slice(-200)) { const p = w && parse(w.ref); if (p && isD(w.sun)) o.kid.wk.push({ ref: fmt(p), sun: w.sun }); }
+  // children and their weekly verses (older backups had one child under "kid")
+  const kidsIn = Array.isArray(r.kids) ? r.kids : r.kid && typeof r.kid === 'object' && (r.kid.name || (r.kid.wk || []).length) ? [r.kid] : [];
+  for (const k of kidsIn.slice(0, 20)) {
+    if (!k || typeof k !== 'object') continue; const wk = [];
+    if (Array.isArray(k.wk)) for (const w of k.wk.slice(-200)) { const p = w && parse(w.ref); if (p && isD(w.sun)) wk.push({ ref: fmt(p), sun: w.sun }); }
+    o.kids.push({ id: /^[0-9a-f]{12}$/.test(k.id) ? k.id : uid(), name: str(k.name, 40).trim(), wk });
   }
+
   if (Array.isArray(r.subj)) for (const x of r.subj.slice(0, 100)) { const k = str(x, 40).trim(); if (k && !SUBJECTS.includes(k) && !o.subj.includes(k)) o.subj.push(k); } // subjects you added
   if (Array.isArray(r.serm)) for (const x of r.serm.slice(-2000)) { // sermon notes
     if (!x || !isD(x.date)) continue; const rf = str(x.ref, 60).trim(), m = /^(.+) (\d{1,3})(?::(\d{1,3})(?:-(\d{1,3}))?)?$/.exec(rf), okRef = m && BOOK[m[1]] && +m[2] >= 1 && +m[2] <= BOOK[m[1]].c ? rf : '';
@@ -301,7 +305,7 @@ function bookCircle(m) {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const cp = sv('clipPath', { id: 'dialgrow' }), c = sv('circle', { cx: 170, cy: 170, r: 0 }); cp.append(c); s.prepend(cp); g.setAttribute('clip-path', 'url(#dialgrow)');
       const t0 = dialGrown, ease = t => 1 - Math.pow(1 - t, 3); // quick start, gentle finish
-      const step = now => { const t = Math.min(1, (now - t0) / 2000); c.setAttribute('r', (8 + 112 * ease(t)).toFixed(2)); if (t < 1 && s.isConnected) requestAnimationFrame(step); else { g.removeAttribute('clip-path'); cp.remove(); } };
+      const step = now => { const t = Math.min(1, Math.max(0, (now - t0) / 2000)); c.setAttribute('r', (8 + 112 * ease(t)).toFixed(2)); if (t < 1 && s.isConnected) requestAnimationFrame(step); else { g.removeAttribute('clip-path'); cp.remove(); } };
       requestAnimationFrame(step);
     }
   }
@@ -371,7 +375,7 @@ function wheelStage(A, back, embed) {
     if (performance.now() - wheelGrown < 3000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const cp = sv('clipPath', { id: 'wgrow' }), c = sv('circle', { cx: 170, cy: 170, r: 0 }); cp.append(c); svg.prepend(cp); all.setAttribute('clip-path', 'url(#wgrow)');
       const ease = t => 1 - Math.pow(1 - t, 3);
-      const step = now => { const t = Math.min(1, (now - wheelGrown) / 3000); c.setAttribute('r', (6 + 166 * ease(t)).toFixed(2)); if (t < 1 && svg.isConnected) requestAnimationFrame(step); else if (t >= 1) { all.removeAttribute('clip-path'); cp.remove(); } };
+      const step = now => { const t = Math.min(1, Math.max(0, (now - wheelGrown) / 3000)); c.setAttribute('r', (6 + 166 * ease(t)).toFixed(2)); if (t < 1 && svg.isConnected) requestAnimationFrame(step); else if (t >= 1) { all.removeAttribute('clip-path'); cp.remove(); } };
       requestAnimationFrame(step);
     }
   }
@@ -486,7 +490,7 @@ async function render() {
   imgGen++;
   await loadTx(); await loadQuiz();
   const V = { test: testView, wheel: wheelView, quiz: quizView, mem: memView, read: readView, review: reviewView, books: booksView, book: bookView, chap: chapView, lib: libView, kid: kidView, memd: memdView, serm: sermView, sermEdit: sermEditView, libEdit: libEditView, libImport: libImportView, pray: prayView, req: reqView, cal: calView, stats: statsView, set: setView, lists: listsView, favs: favView }[view] || memView;
-  const a = $('#app'); window.tickRead = null; window.onresize = null; window.railSync = null;
+  const a = $('#app'); window.tickRead = null; window.onresize = null; window.railSync = null; window.readScroll = null;
   const root = V(); if (view !== lastView) root.classList.add('anim'); lastView = view;
   a.replaceChildren(root);
   if (pageAnim && pageAnim === view) { pageAnim = ''; requestAnimationFrame(() => pageIntro(root)); }
@@ -544,24 +548,30 @@ function backupNudge() { // about once a month, a reminder that everything lives
     el('p', { class: 'sm' }, (S.bk ? 'Last backup ' + diff(t, S.bk) + ' days ago. ' : 'No backup yet. ') + 'Everything is saved only on this phone. Save a backup file to Files or iCloud.'),
     el('div', { class: 'pair' }, el('button', { class: 'btn', onclick: () => { exportBackup(); render(); } }, 'BACK UP NOW'), el('button', { class: 'ghost', onclick: () => { S.bkLater = addDays(t, 7); save(); render(); } }, 'LATER')));
 }
-// ---------- your child's verse of the week (a new one every Sunday) ----------
+// ---------- your children's verses of the week (a new one every Sunday), as many children as you like ----------
 const sunOf = d => addDays(d, -new Date(d + 'T12:00:00').getDay());
-const kidNow = () => S.kid.wk.length ? S.kid.wk[S.kid.wk.length - 1] : null;
-let kidHide = false;
-function kidCard() {
-  const k = kidNow(), sun = sunOf(today()), who = S.kid.name || 'Your child', fresh = k && k.sun >= sun;
-  const box = el('div', { class: 'outline kid' }, el('div', { class: 'row' }, el('span', { class: 'l' }, who + '’s verse' + (k ? ' · week of ' + nice(k.sun) : '')), linkBtn(fresh ? 'CHANGE' : 'NEW VERSE', () => go('kid'))));
-  if (!k) { box.append(el('p', { class: 'sm' }, 'Add the verse your child is learning this week, and help them memorize it too.'), el('button', { class: 'ghost', onclick: () => go('kid') }, 'ADD THIS WEEK’S VERSE')); return box; }
-  const p = parse(k.ref), vt = p ? refText(p) : '';
+const kidNow = kd => kd.wk.length ? kd.wk[kd.wk.length - 1] : null;
+const kidHide = {};
+function kidCard(kd) {
+  const k = kidNow(kd), sun = sunOf(today()), who = kd.name || 'Your child', fresh = k && k.sun >= sun;
+  const box = el('div', { class: 'outline kid' }, el('div', { class: 'row' }, el('span', { class: 'l' }, who + '’s verse' + (k ? ' · week of ' + nice(k.sun) : '')), linkBtn(fresh ? 'CHANGE' : 'NEW VERSE', () => go('kid', kd.id))));
+  if (!k) { box.append(el('p', { class: 'sm' }, 'Add the verse ' + who + ' is learning this week.'), el('button', { class: 'ghost', onclick: () => go('kid', kd.id) }, 'ADD THIS WEEK’S VERSE')); return box; }
+  const p = parse(k.ref), vt = p ? refText(p) : '', hid = !!kidHide[kd.id];
   if (!fresh) box.append(el('p', { class: 'sm' }, 'It’s a new week. Add this Sunday’s verse when you have it.'));
   box.append(el('div', { class: 'row' }, el('div', { class: 'h s22' }, k.ref), speakBtn(vt)),
-    vt ? (kidHide ? fadedVerse(k.ref, vt, 0.6) : el('div', { class: 'v' }, vt)) : null,
-    el('button', { class: 'ghost', onclick: () => { kidHide = !kidHide; fadeShow = false; render(); } }, kidHide ? 'SHOW ALL WORDS' : 'PRACTICE TOGETHER: HIDE SOME WORDS'));
+    vt ? (hid ? fadedVerse(k.ref, vt, 0.6) : el('div', { class: 'v' }, vt)) : null,
+    el('button', { class: 'ghost', onclick: () => { kidHide[kd.id] = !hid; fadeShow = false; render(); } }, hid ? 'SHOW ALL WORDS' : 'PRACTICE TOGETHER: HIDE SOME WORDS'));
   return box;
 }
+function kidsBlock() { // one card per child, and a way to add another
+  if (!S.kids.length) return el('div', { class: 'outline kid' }, el('div', { class: 'l' }, 'Your children’s verses'),
+    el('p', { class: 'sm' }, 'Add the verse each of your children is learning this week, and help them memorize it too.'), el('button', { class: 'ghost', onclick: () => go('kid', 'new') }, 'ADD A CHILD'));
+  return el('div', {}, S.kids.map(kidCard), el('button', { class: 'link addkid', onclick: () => go('kid', 'new') }, '+ ADD ANOTHER CHILD'));
+}
 function kidView() {
-  const t = today(), sun = sunOf(t), k = kidNow(), p0 = k && k.sun >= sun ? parse(k.ref) : null;
-  const name = el('input', { class: 'in', maxlength: 40, placeholder: 'Child’s name', value: S.kid.name });
+  const t = today(), sun = sunOf(t), isNew = arg === 'new' || !S.kids.find(k => k.id === arg), kd = isNew ? { id: uid(), name: '', wk: [] } : S.kids.find(k => k.id === arg);
+  const k = kidNow(kd), p0 = k && k.sun >= sun ? parse(k.ref) : null;
+  const name = el('input', { class: 'in', maxlength: 40, placeholder: 'Child’s name', value: kd.name });
   const dl = el('datalist', { id: 'bookl' }, BOOKS.map(b => el('option', { value: b.n })));
   const bk = el('input', { class: 'in', list: 'bookl', placeholder: 'Type a book, e.g. Psalms', value: p0 ? p0.b : '', autocomplete: 'off' });
   const ch = el('select', { class: 'in' }), v1 = el('select', { class: 'in' }), v2 = el('select', { class: 'in' }), pv = el('div', { class: 'v kidpv' });
@@ -574,17 +584,22 @@ function kidView() {
   bk.oninput = () => fillC(); ch.onchange = () => fillV(); v1.onchange = () => { opts(v2, +v1.value, nv(bookName(), +ch.value)); show(); }; v2.onchange = show;
   fillC(p0);
   const saveIt = () => {
-    const b = bookName(); if (!b || !v1.value) { alert('Pick a book, chapter and verse.'); return; }
-    const a = +v1.value, z = Math.max(a, +v2.value), ref = b + ' ' + ch.value + ':' + a + (z > a ? '-' + z : '');
-    S.kid.name = name.value.trim().slice(0, 40);
-    if (S.kid.wk.length && S.kid.wk[S.kid.wk.length - 1].sun === sun) S.kid.wk[S.kid.wk.length - 1].ref = ref; else S.kid.wk.push({ ref, sun });
+    const nm = name.value.trim().slice(0, 40), b = bookName();
+    if (!nm) { alert('Add your child’s name.'); return; }
+    kd.name = nm;
+    if (b && v1.value) {
+      const a = +v1.value, z = Math.max(a, +v2.value), ref = b + ' ' + ch.value + ':' + a + (z > a ? '-' + z : '');
+      if (kd.wk.length && kd.wk[kd.wk.length - 1].sun === sun) kd.wk[kd.wk.length - 1].ref = ref; else kd.wk.push({ ref, sun });
+    }
+    if (isNew) S.kids.push(kd);
     save(); go('mem');
   };
-  return el('div', {}, hdr('Memorize', linkBtn('BACK', () => go('mem'))), el('h1', {}, 'Verse of the week'), dl,
+  return el('div', {}, hdr('Memorize', linkBtn('BACK', () => go('mem'))), el('h1', {}, isNew ? 'Add a child' : (kd.name || 'Your child') + '’s verse'), dl,
     fld('Child', name), fld('Book', bk), el('div', { class: 'pair' }, fld('Chapter', ch), fld('Verse', v1)), fld('Through verse (optional)', v2), pv,
     el('button', { class: 'btn', onclick: saveIt }, 'SAVE FOR THE WEEK OF ' + nice(sun).toUpperCase()),
-    S.kid.wk.length ? el('div', { class: 'l sec' }, 'Past verses') : null,
-    S.kid.wk.slice().reverse().map(w => memRow(w.ref, 'Week of ' + nice(w.sun))));
+    kd.wk.length ? el('div', { class: 'l sec' }, 'Past verses') : null,
+    kd.wk.slice().reverse().map(w => memRow(w.ref, 'Week of ' + nice(w.sun))),
+    isNew ? null : el('button', { class: 'ghost mt', onclick: () => { if (confirm('Remove ' + (kd.name || 'this child') + ' and their verses?')) { S.kids = S.kids.filter(x => x !== kd); save(); go('mem'); } } }, 'REMOVE CHILD'));
 }
 // ---------- every verse you've memorized: tap one to read it again ----------
 const memOpen = {};
@@ -605,21 +620,40 @@ function memdView() {
 }
 // ---------- Memorize ----------
 let lastTab = '', introAt = 0, introFull = true; // full = first open: the tab icons and menu dots animate too
-function typeIn(n, start) { // one text node, letter by letter, 9 ms a letter
-  const full = n.nodeValue, t0 = performance.now(); n.nodeValue = '';
-  const step = now => { const k = Math.max(0, Math.floor((now - t0 - start) / 9)); n.nodeValue = full.slice(0, k); if (k < full.length && n.isConnected) requestAnimationFrame(step); else n.nodeValue = full; };
+function typeIn(n, start, dur) { // one text node, letter by letter (9 ms a letter unless a duration is given)
+  const full = n.nodeValue, t0 = performance.now(), per = dur ? dur / Math.max(1, full.length) : 9; n.nodeValue = '';
+  const step = now => { const k = Math.max(0, Math.floor((now - t0 - start) / per)); n.nodeValue = full.slice(0, k); if (k < full.length && n.isConnected) requestAnimationFrame(step); else n.nodeValue = full; };
   requestAnimationFrame(step);
+}
+function typeJobs(nodes, at0) { // long passages (like the chapter summary) type about 8 lines at once
+  const jobs = []; let at = at0;
+  for (const n of nodes) {
+    const s = n.nodeValue;
+    if (s.length > 240) { // split into 8 pieces at word breaks, all typing together
+      const parts = [], size = Math.ceil(s.length / 8); let i = 0;
+      while (i < s.length) { let j = Math.min(s.length, i + size); while (j < s.length && s[j] !== ' ') j++; parts.push(s.slice(i, j)); i = j; }
+      const spans = parts.map(p => { const t = document.createTextNode(p); return t; });
+      n.replaceWith(...spans);
+      const dur = Math.min(700, size * 9);
+      spans.forEach(t => jobs.push({ n: t, start: at, dur }));
+      at += dur;
+    } else { const dur = Math.min(400, s.length * 9); jobs.push({ n, start: at, dur }); at += dur; }
+  }
+  return jobs;
 }
 function intro(w) { // first open: the boxes below the wheel rise in, and every word types itself out, quickly
   if (!w.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const allJobs = [];
   [...w.children].forEach((ch, i) => {
     if (ch.classList.contains('wstage')) return;
     const delay = 250 + i * 140; ch.style.animation = 'rise .5s ease-out ' + delay + 'ms backwards';
     const tw = document.createTreeWalker(ch, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('svg,.cnt') ? NodeFilter.FILTER_REJECT : n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
     const nodes = []; while (tw.nextNode()) nodes.push(tw.currentNode);
-    let at = delay;
-    for (const n of nodes) { typeIn(n, at); at += Math.min(400, n.nodeValue.length * 9); }
+    allJobs.push(...typeJobs(nodes, delay));
   });
+  // everything finishes typing within 3 seconds
+  const end = Math.max(1, ...allJobs.map(j => j.start + j.dur)), f = Math.min(1, 3000 / end);
+  allJobs.forEach(j => typeIn(j.n, j.start * f, j.dur * f));
   // verses memorized counts up from 0
   const vc = w.querySelector('.cnt .o'), goal = mem().v;
   if (vc && goal > 0) {
@@ -676,7 +710,7 @@ function memView() {
     w.append(el('div', { class: 'outline' }, el('div', { class: 'l' }, 'Chapters'), el('div', { class: 'h s22' }, p.b + ' ' + p.c),
       henryBox(p.b, p.c)));
   }
-  w.append(kidCard());
+  w.append(kidsBlock());
   const nb = backupNudge(); if (nb) w.append(nb);
   if (due.length) w.append(el('div', { class: 'duebar' }, el('div', {}, el('div', { class: 'l dk' }, 'Due for review'), el('div', { class: 'h s22' }, due.length + ' verse' + (due.length > 1 ? 's' : ''))), el('button', { class: 'blk', onclick: () => go('review') }, 'START')));
   w.append(el('button', { class: 'ghost mt myv', onclick: () => go('memd') }, 'MY MEMORIZED VERSES (' + Object.keys(S.done).length + ')'));
@@ -692,9 +726,13 @@ function readView() {
   if (!S.cur) return memView();
   const c = S.cur, p = parse(c.ref), t = today(), d = diff(t, c.start) + 1, tm = el('div', { class: 'timer' });
   const rv = el('button', { class: 'btn', onclick: () => { c.rev = t; S.chRead[p.b + ' ' + p.c] = 1; save(); go('mem'); } });
-  window.tickRead = () => { const s = S.rd[t] || 0; tm.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60); rv.disabled = s < GOAL; rv.textContent = s < GOAL ? 'REVEAL MY VERSE (UNLOCKS AT 5:00)' : 'REVEAL MY VERSE'; };
+  const tmBar = el('i', {}), tmWrap = el('div', { class: 'timerwrap' }, tm, el('span', { class: 'tbar' }, tmBar));
+  // as you scroll, the timer follows you and shrinks to half size in the top-left corner
+  window.readScroll = () => { const k = Math.min(1, Math.max(0, (window.scrollY - 40) / 160)); tmWrap.style.setProperty('--k', k.toFixed(3)); tmWrap.classList.toggle('mini', k > 0.02); };
+  requestAnimationFrame(window.readScroll);
+  window.tickRead = () => { const s = S.rd[t] || 0; tm.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60); tmBar.style.width = Math.min(100, s / GOAL * 100) + '%'; tmWrap.classList.toggle('done', s >= GOAL); rv.disabled = s < GOAL; rv.textContent = s < GOAL ? 'REVEAL MY VERSE (UNLOCKS AT 5:00)' : 'REVEAL MY VERSE'; };
   window.tickRead();
-  return el('div', {}, hdr(d > c.len ? 'Cycle finished' : 'Day ' + d + ' of ' + c.len, p.b + ' ' + p.c + '.'), el('h1', {}, p.b + ' ' + p.c), tm,
+  return el('div', {}, hdr(d > c.len ? 'Cycle finished' : 'Day ' + d + ' of ' + c.len, p.b + ' ' + p.c + '.'), el('h1', {}, p.b + ' ' + p.c), tmWrap,
     el('div', { class: 'l' }, 'Reading time today · counts at 5:00'), chapterBody(chapterText(p.b, p.c)), el('div', { class: 'stick' }, rv));
 }
 function reviewView() {
@@ -855,14 +893,14 @@ function calView() {
     el('div', { class: 'row' }, el('h1', {}, d.toLocaleString('en-US', { month: 'long', year: 'numeric' })),
       el('div', { class: 'row gap' }, el('button', { class: 'sq', 'aria-label': 'Previous month', onclick: () => { calOff--; render(); } }, '‹'), el('button', { class: 'sq', 'aria-label': 'Next month', disabled: calOff >= 0, onclick: () => { calOff++; render(); } }, '›'))),
     g, el('div', { class: 'calkey' }, el('div', { class: 'kbars' }, ['Prayer', 'Bible', 'Memorize', 'Book'].map(n => el('span', {}, el('i', {}), n))),
-      el('div', { class: 'kall' }, el('i', { class: 'sw-or' }), 'All four done')),
+      el('div', { class: 'kall' }, el('i', { class: 'ombre' }), 'All four done')),
     (() => { const sy = S.serm.filter(x => x.date.startsWith(today().slice(0, 4))).length; return el('button', { class: 'sermbtn', onclick: () => go('serm') }, el('span', { class: 'grow' }, el('span', { class: 'l blk2' }, 'Sermon notes'), el('span', { class: 'h s18 blk2' }, sy + ' this year \u00b7 ' + S.serm.length + ' in all')), el('span', { class: 'chev' }, '\u203a')); })(),
     el('div', { class: 'card sm' }, c ? 'Verse cycle: ' + c.ref + (left > 0 ? ' ends in ' + left + ' day' + (left > 1 ? 's' : '') + '.' : ' is ready to mark memorized.') : 'No verse in progress. Start one on Memorize.'));
 }
 
 // ---------- Stats ----------
 // ---------- daily habits: Bible reading (here or anywhere) and book reading (2+ chapters) ----------
-const habDays = h => { const s = new Set(Object.keys(S.hab[h])); if (h === 'bible') for (const [d, v] of Object.entries(S.rd)) if (v >= GOAL) s.add(d); return s; }; // reading 5 min in the app counts too
+const habDays = h => new Set(Object.keys(S.hab[h])); // only the days you check off: daily Bible reading outside the app, and book reading
 const memDays = () => new Set(Object.entries(S.secs).filter(([, v]) => v >= GOAL).map(([d]) => d));
 function streaks(set) { // current run (today, or up to yesterday if today isn't done yet) and the longest ever
   let cur = 0, d = today(); if (!set.has(d)) d = addDays(d, -1);
@@ -875,13 +913,13 @@ let habDate = '', habChart = 'bible';
 function habitsBox() {
   const t = today(), d = isD(habDate) ? habDate : t;
   const row = (h, name, note) => {
-    const on = h === 'bible' ? habDays('bible').has(d) : !!S.hab.book[d], auto = h === 'bible' && !S.hab.bible[d] && (S.rd[d] || 0) >= GOAL;
+    const on = !!S.hab[h][d], auto = false;
     return el('button', { class: 'habit' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: () => { if (auto) return; if (S.hab[h][d]) delete S.hab[h][d]; else S.hab[h][d] = 1; save(); tick(); render(); } },
       el('span', { class: 'hbox' }, on ? '\u2713' : ''), el('span', { class: 'grow' }, el('span', { class: 'h s16 blk2' }, name), el('span', { class: 'sm blk2' }, auto ? 'Counted from reading in the app' : note)));
   };
   const dIn = el('input', { class: 'in', type: 'date', value: d, max: t, onchange: () => { habDate = dIn.value; render(); } });
   return [el('div', { class: 'row mt' }, el('span', { class: 'l' }, d === t ? 'Today' : nice(d)), el('label', { class: 'daypick' }, 'Other day', dIn)),
-    el('div', { class: 'habits2' }, row('bible', 'Bible', 'Here or anywhere'), row('book', 'Book', '2+ chapters'))];
+    el('div', { class: 'habits2' }, row('bible', 'Bible', 'Daily reading'), row('book', 'Book', '2+ chapters'))];
 }
 function monthBars(set) { // days done in each of the last 12 months
   const out = [], now = new Date();
@@ -1098,7 +1136,7 @@ const PAGE_ANIMS = [
   ['.cal', g => { const days = [...g.querySelectorAll('.day4')];
     days.forEach((d, i) => { const row = Math.floor((i + (7 - (days.length % 7))) / 7), col = i % 7; d.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 150 + (row + col) * 70, easing: EASE, fill: 'backwards' });
       d.querySelectorAll('i.on').forEach((q, j) => q.animate([{ transform: 'scaleY(0)', transformOrigin: 'bottom' }, { transform: 'none', transformOrigin: 'bottom' }], { duration: 380, delay: 900 + i * 30 + j * 70, easing: EASE, fill: 'backwards' }));
-      if (d.classList.contains('all')) d.animate([{ backgroundColor: 'rgba(223,112,78,0)', borderColor: '#A3A98F' }, { backgroundColor: '#DF704E', borderColor: '#DF704E' }], { duration: 500, delay: 1900 + i * 35, easing: 'ease-out', fill: 'backwards' }); }); }],
+      if (d.classList.contains('all') && !d.classList.contains('td')) d.animate([{ backgroundColor: 'rgba(223,112,78,0)', borderColor: '#A3A98F' }, { backgroundColor: '#DF704E', borderColor: '#DF704E' }], { duration: 500, delay: 1900 + i * 35, easing: 'ease-out', fill: 'backwards' }); }); }],
   ['.calkey, .card', (k, i) => fadeUp(k, 2100 + i * 150, 10)]
 ];
 function pageIntro(w) {
@@ -1713,7 +1751,7 @@ setInterval(() => {
   if (S.secs[t] % 10 === 0) save();
 }, 1000);
 document.addEventListener('click', e => { if (libMenu && !e.target.closest('.ddwrap')) { libMenu = null; render(); } });
-window.addEventListener('scroll', () => { document.documentElement.classList.toggle('scrolled', window.scrollY > 8); if (window.railSync) window.railSync(); }, { passive: true });
+window.addEventListener('scroll', () => { document.documentElement.classList.toggle('scrolled', window.scrollY > 8); if (view === 'read' && window.readScroll) window.readScroll(); if (window.railSync) window.railSync(); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
 jget('data/lists.json').then(d => { LISTS = Array.isArray(d.lists) ? d.lists.filter(l => l && typeof l.id === 'string' && Array.isArray(l.items)).map(l => ({ id: l.id, name: String(l.name), src: typeof l.src === 'string' ? l.src.slice(0, 200) : '', items: l.items.map(parse).filter(Boolean).map(fmt) })) : []; }).catch(() => { }).finally(() => phLoad().then(render).then(() => setTimeout(maybePopQuiz, 3600)));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });

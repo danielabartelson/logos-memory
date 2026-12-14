@@ -325,3 +325,33 @@ select.in{appearance:none;-webkit-appearance:none;background-image:linear-gradie
 .nt{flex:0 0 36px;height:36px;min-height:36px;padding:0;border:1px solid var(--pl);font-family:"DM Mono",monospace;font-size:13px;color:var(--ink);transition:background .15s,transform .15s}
 .nt.in{background:rgba(222,200,84,.35);border-color:rgba(222,200,84,.35)}.nt.on{background:var(--ye);border-color:var(--ye);font-weight:700}.nrow{align-items:center}
 .svc.tabs2{border-bottom:1px solid var(--pl);margin-top:8px;gap:18px}.svc .tab2{white-space:nowrap;flex:0 0 auto;font-size:14px}
+/* reading timer: follows you down the page, shrinking to half size at the top left */
+.timerwrap{--k:0;position:sticky;top:calc(env(safe-area-inset-top) + 10px);z-index:7;display:inline-flex;flex-direction:column;align-items:flex-start;margin:6px 0 8px;
+  transform:scale(calc(1 - var(--k) * .5));transform-origin:left top;padding:calc(var(--k) * 10px) calc(var(--k) * 14px);margin-left:calc(var(--k) * -14px);
+  background:rgba(193,197,175,calc(var(--k) * .94));-webkit-backdrop-filter:blur(calc(var(--k) * 10px));backdrop-filter:blur(calc(var(--k) * 10px));box-shadow:0 6px 18px rgba(31,42,31,calc(var(--k) * .18))}
+.timerwrap .timer{margin:0}
+.tbar{display:block;width:100%;height:4px;margin-top:6px;background:rgba(80,90,75,.18);opacity:var(--k)}.tbar i{display:block;height:100%;background:var(--ol);transition:width .5s}
+.timerwrap.done .tbar i{background:var(--ye)}.timerwrap.done .timer{color:var(--ol)}
+.timerwrap{z-index:12;top:calc(env(safe-area-inset-top) + 18px)}
+/* mini timer sits in the same blurred band as the top of the app, no box of its own */
+.timerwrap{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;margin-left:0}
+.scrolled .topfade{height:calc(env(safe-area-inset-top) + 66px)}
+.addkid{display:block;margin-top:10px}
+.cal .day4{gap:0;padding:0}
+/* calendar bars: yellow to muted rust, one shade per goal; all four done shows the whole gradient (no solid fill) */
+.cal .day4 i.on:nth-of-type(1){background:#DEC854}.cal .day4 i.on:nth-of-type(2){background:#D6A94A}.cal .day4 i.on:nth-of-type(3){background:#C4844A}.cal .day4 i.on:nth-of-type(4){background:#A65E45}
+.cal .day4.all{background:transparent;border-color:var(--pl)}.cal .day4.all span{color:var(--ink);text-shadow:0 0 3px rgba(238,240,226,.7),0 0 3px rgba(238,240,226,.7)}
+.cal .day4.all i:nth-of-type(1){background:#DEC854}.cal .day4.all i:nth-of-type(2){background:#D6A94A}.cal .day4.all i:nth-of-type(3){background:#C4844A}.cal .day4.all i:nth-of-type(4){background:#A65E45}
+.cal .day4.td{border:2.5px solid var(--ink)}
+.kbars span:nth-child(1) i{background:#DEC854}.kbars span:nth-child(2) i{background:#D6A94A}.kbars span:nth-child(3) i{background:#C4844A}.kbars span:nth-child(4) i{background:#A65E45}
+.kall i.ombre{width:28px;height:14px;background:linear-gradient(90deg,#DEC854 0 25%,#D6A94A 25% 50%,#C4844A 50% 75%,#A65E45 75%)}
+.habits2 .habit .h{line-height:1.1;margin:0}.habits2 .habit .sm{line-height:1.2;margin:1px 0 0}.habits2 .habit .grow{display:flex;flex-direction:column;justify-content:center}
+/* all four done: back to one solid orange, the app's orange */
+.cal .day4.all{background:var(--or);border-color:var(--or)}.cal .day4.all i,.cal .day4.all i:nth-of-type(n){background:transparent}
+.cal .day4.all span{color:#fff;text-shadow:none}.cal .day4.all.td{border-color:var(--ink)}
+.kall i.ombre{background:var(--or);width:14px}
+.cal .day4.td:not(.all){background:transparent}
+/* today keeps its yellow-to-rust bars even with all four done; only finished past days turn solid orange */
+.cal .day4.all.td{background:transparent;border-color:var(--ink)}
+.cal .day4.all.td i:nth-of-type(1){background:#DEC854}.cal .day4.all.td i:nth-of-type(2){background:#D6A94A}.cal .day4.all.td i:nth-of-type(3){background:#C4844A}.cal .day4.all.td i:nth-of-type(4){background:#A65E45}
+.cal .day4.all.td span{color:var(--ink);text-shadow:0 0 3px rgba(238,240,226,.7),0 0 3px rgba(238,240,226,.7)}
